@@ -1914,3 +1914,10 @@ input:checked + .slider-round:before {
 #cad-assembly-list::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.3);
 }
+
+/* CAD Import Drag & Drop Zone Styles */
+#cad-drop-zone.dragover {
+  border-color: var(--color-accent) !important;
+  background: rgba(139, 92, 246, 0.08) !important;
+  transform: scale(0.98);
+}

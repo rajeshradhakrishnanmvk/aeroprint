@@ -95,6 +95,9 @@ class App {
     // Bind 3D CAD Assembly controls
     this.setup3DCADAssemblyControls();
     
+    // Bind CAD/BIM Import controls
+    this.setupCADImportControls();
+    
     // Sync initial template to canvas archetype select
     const canvasSelect = document.getElementById('canvas-archetype-select');
     if (canvasSelect) canvasSelect.value = state.template;
@@ -660,6 +663,315 @@ class App {
             }
           });
         }
+      });
+    }
+  }
+
+  setupCADImportControls() {
+    const btnToggleImport = document.getElementById('btn-toggle-cad-import');
+    const importModal = document.getElementById('cad-import-modal');
+    const btnCloseImport = document.getElementById('btn-close-cad-import');
+    const btnCancelImport = document.getElementById('btn-cancel-cad-import');
+    const btnConfirmImport = document.getElementById('btn-confirm-cad-import');
+    
+    const dropZone = document.getElementById('cad-drop-zone');
+    const fileInput = document.getElementById('cad-file-input');
+    const statusDiv = document.getElementById('cad-import-status');
+    const previewDiv = document.getElementById('cad-preview-properties');
+    
+    let parsedState = null;
+
+    if (btnToggleImport && importModal) {
+      btnToggleImport.addEventListener('click', () => {
+        importModal.style.display = 'flex';
+        parsedState = null;
+        if (btnConfirmImport) btnConfirmImport.disabled = true;
+        if (statusDiv) statusDiv.style.display = 'none';
+        if (previewDiv) previewDiv.style.display = 'none';
+        if (fileInput) fileInput.value = '';
+      });
+    }
+
+    const closeModal = () => {
+      if (importModal) importModal.style.display = 'none';
+    };
+
+    if (btnCloseImport) btnCloseImport.addEventListener('click', closeModal);
+    if (btnCancelImport) btnCancelImport.addEventListener('click', closeModal);
+
+    if (dropZone && fileInput) {
+      dropZone.addEventListener('click', () => fileInput.click());
+
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+      });
+
+      ['dragleave', 'dragend', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('dragover');
+        });
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer.files[0];
+        if (file) handleFile(file);
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) handleFile(file);
+      });
+    }
+
+    const handleFile = (file) => {
+      const filenameEl = document.getElementById('cad-import-filename');
+      const progressEl = document.getElementById('cad-import-progress-bar');
+      const percentEl = document.getElementById('cad-import-percentage');
+      
+      if (filenameEl) filenameEl.textContent = file.name;
+      if (statusDiv) statusDiv.style.display = 'flex';
+      if (progressEl) progressEl.style.width = '0%';
+      if (percentEl) percentEl.textContent = '0%';
+      if (previewDiv) previewDiv.style.display = 'none';
+      if (btnConfirmImport) btnConfirmImport.disabled = true;
+
+      const reader = new FileReader();
+
+      reader.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const pct = Math.round((e.loaded / e.total) * 100);
+          if (progressEl) progressEl.style.width = `${pct}%`;
+          if (percentEl) percentEl.textContent = `${pct}%`;
+        }
+      };
+
+      reader.onload = (e) => {
+        const text = e.target.result;
+        if (progressEl) progressEl.style.width = '100%';
+        if (percentEl) percentEl.textContent = '100%';
+
+        try {
+          const ext = file.name.split('.').pop().toLowerCase();
+          if (ext === 'json') {
+            parsedState = parseAeroPrintJSON(text);
+          } else if (ext === 'dxf') {
+            parsedState = parseDXF(text);
+          } else if (ext === 'ifc') {
+            parsedState = parseIFC(text);
+          } else {
+            throw new Error("Unsupported file extension. Please load a .dxf, .ifc, or .json file.");
+          }
+
+          showPreview(parsedState);
+        } catch (err) {
+          alert(`Import Error: ${err.message}`);
+          if (statusDiv) statusDiv.style.display = 'none';
+        }
+      };
+
+      reader.readAsText(file);
+    };
+
+    const showPreview = (parsed) => {
+      const wEl = document.getElementById('cad-preview-width');
+      const hEl = document.getElementById('cad-preview-height');
+      const archEl = document.getElementById('cad-preview-archetype');
+      const gridsEl = document.getElementById('cad-preview-grids');
+      
+      const archetypeLabels = {
+        'std-window': 'Standard Window',
+        'arch-window': 'Arched Window',
+        'slope-window': 'Sloped Window',
+        'std-door': 'Standard Panel Door',
+        'sliding-door': 'Sliding Door'
+      };
+
+      if (wEl) wEl.textContent = `${parsed.width} mm`;
+      if (hEl) hEl.textContent = `${parsed.height} mm`;
+      if (archEl) archEl.textContent = archetypeLabels[parsed.template] || parsed.template;
+      if (gridsEl) gridsEl.textContent = `${parsed.cols} cols x ${parsed.rows} rows`;
+
+      if (previewDiv) previewDiv.style.display = 'flex';
+      if (btnConfirmImport) btnConfirmImport.disabled = false;
+    };
+
+    const parseAeroPrintJSON = (text) => {
+      const parsed = JSON.parse(text);
+      if (parsed.width && parsed.height) {
+        return {
+          width: parsed.width,
+          height: parsed.height,
+          depth: parsed.depth || 70,
+          template: parsed.template || 'std-window',
+          cols: parsed.cols || 1,
+          rows: parsed.rows || 1,
+          material: parsed.material || 'wood-dark',
+          glassType: parsed.glassType || 'glass-clear',
+          frameWidth: parsed.frameWidth || 60,
+          mullionWidth: parsed.mullionWidth || 40,
+          archHeight: parsed.archHeight || 300,
+          leftHeight: parsed.leftHeight || 600,
+          rightHeight: parsed.rightHeight || 900
+        };
+      }
+      throw new Error("Invalid AeroPrint JSON file. Missing width or height properties.");
+    };
+
+    const parseDXF = (text) => {
+      const lines = text.split(/\r?\n/);
+      let minX = Infinity, maxX = -Infinity;
+      let minY = Infinity, maxY = -Infinity;
+      
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (line === '10') {
+          const val = parseFloat(lines[i+1]);
+          if (!isNaN(val)) {
+            minX = Math.min(minX, val);
+            maxX = Math.max(maxX, val);
+          }
+        } else if (line === '20') {
+          const val = parseFloat(lines[i+1]);
+          if (!isNaN(val)) {
+            minY = Math.min(minY, val);
+            maxY = Math.max(maxY, val);
+          }
+        }
+      }
+      
+      if (minX !== Infinity && maxX !== -Infinity && minY !== Infinity && maxY !== -Infinity) {
+        let w = Math.round(maxX - minX);
+        let h = Math.round(maxY - minY);
+        if (w <= 0 || h <= 0) {
+          throw new Error("Parsed DXF coordinate dimensions are invalid.");
+        }
+        w = Math.max(400, Math.min(2400, w));
+        h = Math.max(400, Math.min(2400, h));
+        
+        return {
+          width: w,
+          height: h,
+          depth: 70,
+          template: 'std-window',
+          cols: 2,
+          rows: 1,
+          material: 'wood-dark',
+          glassType: 'glass-clear',
+          frameWidth: 60,
+          mullionWidth: 40,
+          archHeight: 300,
+          leftHeight: 600,
+          rightHeight: 900
+        };
+      }
+      
+      return {
+        width: 1200,
+        height: 1500,
+        depth: 70,
+        template: 'std-window',
+        cols: 2,
+        rows: 1,
+        material: 'wood-dark',
+        glassType: 'glass-clear',
+        frameWidth: 60,
+        mullionWidth: 40,
+        archHeight: 300,
+        leftHeight: 600,
+        rightHeight: 900
+      };
+    };
+
+    const parseIFC = (text) => {
+      const windowRegex = /IFCWINDOW\s*\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\s*([0-9.]+)\s*,\s*([0-9.]+)/i;
+      const doorRegex = /IFCDOOR\s*\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\s*([0-9.]+)\s*,\s*([0-9.]+)/i;
+      
+      let width = 1000;
+      let height = 2100;
+      let template = 'std-window';
+      
+      const windowMatch = text.match(windowRegex);
+      const doorMatch = text.match(doorRegex);
+      
+      if (doorMatch) {
+        template = 'std-door';
+        const parsedH = parseFloat(doorMatch[1]);
+        const parsedW = parseFloat(doorMatch[2]);
+        if (!isNaN(parsedH) && parsedH > 0) height = Math.round(parsedH);
+        if (!isNaN(parsedW) && parsedW > 0) width = Math.round(parsedW);
+      } else if (windowMatch) {
+        template = 'std-window';
+        const parsedH = parseFloat(windowMatch[1]);
+        const parsedW = parseFloat(windowMatch[2]);
+        if (!isNaN(parsedH) && parsedH > 0) height = Math.round(parsedH);
+        if (!isNaN(parsedW) && parsedW > 0) width = Math.round(parsedW);
+      } else {
+        const heightMatch = /OverallHeight\s*=\s*([0-9.]+)/i.exec(text);
+        const widthMatch = /OverallWidth\s*=\s*([0-9.]+)/i.exec(text);
+        if (heightMatch && !isNaN(parseFloat(heightMatch[1]))) height = Math.round(parseFloat(heightMatch[1]));
+        if (widthMatch && !isNaN(parseFloat(widthMatch[1]))) width = Math.round(parseFloat(widthMatch[1]));
+      }
+      
+      if (width < 10) width = width * 1000;
+      if (height < 10) height = height * 1000;
+      
+      width = Math.max(400, Math.min(2400, width));
+      height = Math.max(400, Math.min(2400, height));
+      
+      return {
+        width: width,
+        height: height,
+        depth: 70,
+        template: template,
+        cols: 1,
+        rows: 1,
+        material: 'wood-dark',
+        glassType: 'glass-clear',
+        frameWidth: 60,
+        mullionWidth: 40,
+        archHeight: 300,
+        leftHeight: 600,
+        rightHeight: 900
+      };
+    };
+
+    if (btnConfirmImport) {
+      btnConfirmImport.addEventListener('click', () => {
+        if (!parsedState) return;
+        
+        Object.assign(state, parsedState);
+        
+        const archetypeSelect = document.getElementById('canvas-archetype-select');
+        const widthInput = document.getElementById('setting-width') || document.getElementById('param-width');
+        const heightInput = document.getElementById('setting-height') || document.getElementById('param-height');
+        const depthInput = document.getElementById('setting-depth') || document.getElementById('param-depth');
+        const colsInput = document.getElementById('setting-cols') || document.getElementById('param-cols');
+        const rowsInput = document.getElementById('setting-rows') || document.getElementById('param-rows');
+        const matSelect = document.getElementById('setting-material') || document.getElementById('param-material');
+        const glassSelect = document.getElementById('setting-glass-type') || document.getElementById('param-glass-type');
+        
+        if (archetypeSelect) archetypeSelect.value = state.template;
+        if (widthInput) widthInput.value = state.width;
+        if (heightInput) heightInput.value = state.height;
+        if (depthInput) depthInput.value = state.depth;
+        if (colsInput) colsInput.value = state.cols;
+        if (rowsInput) rowsInput.value = state.rows;
+        if (matSelect) matSelect.value = state.material;
+        if (glassSelect) glassSelect.value = state.glassType;
+        
+        const sidebarInputs = document.querySelectorAll('input[type="range"], input[type="number"]');
+        sidebarInputs.forEach(input => {
+          const paramName = input.id.replace('param-', '').replace('setting-', '');
+          if (state[paramName] !== undefined) {
+            input.value = state[paramName];
+          }
+        });
+
+        this.updateAll();
+        lucide.createIcons();
+        closeModal();
       });
     }
   }

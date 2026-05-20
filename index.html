@@ -256,6 +256,12 @@
                   <span style="color: #a7f3d0;">Extract BOM</span>
                 </button>
 
+                <!-- CAD / BIM Import Button -->
+                <button id="btn-toggle-cad-import" class="header-select btn-toggle-view" style="border: 1px solid rgba(139, 92, 246, 0.4); background: rgba(139, 92, 246, 0.1);" title="Import AutoCAD / Revit File">
+                  <i data-lucide="upload-cloud" style="width: 13px; height: 13px; vertical-align: middle; margin-right: 4px; color: #a78bfa;"></i>
+                  <span style="color: #ddd6fe;">Import CAD/BIM</span>
+                </button>
+
                 <select id="canvas-archetype-select" class="header-select">
                   <option value="std-window">Window</option>
                   <option value="arch-window">Arched Window</option>
@@ -496,6 +502,63 @@
                   <div class="setting-row" style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 0.75rem; color: var(--text-muted); font-weight: 500;">Canvas Scale Zoom: <span id="val-canvas-zoom" style="color: white; font-weight: 600;">100%</span></label>
                     <input type="range" id="setting-canvas-zoom" min="0.5" max="2.0" step="0.1" value="1.0" style="width: 100%; height: 4px; cursor: pointer; accent-color: var(--color-accent);">
+                  </div>
+                </div>
+              </div>
+
+              <!-- CAD / BIM Import Floating Modal Overlay -->
+              <div class="bom-modal-overlay" id="cad-import-modal" style="display: none; justify-content: center; align-items: center;">
+                <div class="bom-modal-card" style="width: 460px; max-width: 90%;">
+                  <div class="bom-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255, 255, 255, 0.12); padding-bottom: 10px;">
+                    <div class="bom-title" style="display: flex; align-items: center;">
+                      <i data-lucide="upload-cloud" style="width: 20px; height: 20px; color: var(--color-accent); margin-right: 8px;"></i>
+                      <h2 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: white;">CAD / BIM Structural Import</h2>
+                    </div>
+                    <button class="bom-close-btn" id="btn-close-cad-import" title="Close Import" style="background: none; border: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer;">&times;</button>
+                  </div>
+                  
+                  <div class="bom-body" style="display: flex; flex-direction: column; gap: 14px; margin-top: 14px;">
+                    <p style="margin: 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
+                      Upload standard AutoCAD (<strong>.dxf</strong>), Revit BIM (<strong>.ifc</strong>), or AeroPrint saved design (<strong>.json</strong>) files. The engine will parse entity dimensions and construct the design on the canvases automatically.
+                    </p>
+                    
+                    <!-- File Drop/Upload Zone -->
+                    <div id="cad-drop-zone" style="border: 2px dashed rgba(255, 255, 255, 0.15); border-radius: 8px; padding: 24px; text-align: center; background: rgba(255, 255, 255, 0.02); cursor: pointer; transition: 0.3s; display: flex; flex-direction: column; align-items: center; gap: 8px;">
+                      <i data-lucide="file-up" style="width: 32px; height: 32px; color: var(--color-accent); opacity: 0.8;"></i>
+                      <span style="font-size: 0.85rem; font-weight: 600; color: white;">Drag & Drop File Here</span>
+                      <span style="font-size: 0.72rem; color: var(--text-muted);">or click to browse local files</span>
+                      <input type="file" id="cad-file-input" accept=".dxf,.ifc,.json" style="display: none;">
+                    </div>
+                    
+                    <!-- Progress / Status Indicator -->
+                    <div id="cad-import-status" style="display: none; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 12px; flex-direction: column; gap: 6px;">
+                      <div style="display: flex; justify-content: space-between; font-size: 0.76rem; font-weight: 600;">
+                        <span id="cad-import-filename" style="color: white; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 70%;">drawing.dxf</span>
+                        <span id="cad-import-percentage" style="color: var(--color-accent);">100%</span>
+                      </div>
+                      <div style="width: 100%; height: 4px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden;">
+                        <div id="cad-import-progress-bar" style="width: 0%; height: 100%; background: var(--color-accent); transition: width 0.2s;"></div>
+                      </div>
+                    </div>
+                    
+                    <!-- Extracted Properties Preview -->
+                    <div id="cad-preview-properties" style="display: none; background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.15); border-radius: 6px; padding: 10px 14px; flex-direction: column; gap: 6px;">
+                      <div style="font-size: 0.72rem; font-weight: 700; color: #10b981; display: flex; align-items: center; gap: 4px; text-transform: uppercase;">
+                        <i data-lucide="check-circle" style="width: 12px; height: 12px;"></i>
+                        <span>Extracted CAD Metadata</span>
+                      </div>
+                      <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-main); margin-top: 2px;">
+                        <div>Width: <span id="cad-preview-width" style="font-weight: 600;">0 mm</span></div>
+                        <div>Height: <span id="cad-preview-height" style="font-weight: 600;">0 mm</span></div>
+                        <div>Archetype: <span id="cad-preview-archetype" style="font-weight: 600;">-</span></div>
+                        <div>Grids: <span id="cad-preview-grids" style="font-weight: 600;">-</span></div>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div class="bom-footer" style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 12px;">
+                    <button class="btn btn-secondary btn-sm" id="btn-cancel-cad-import" style="padding: 6px 12px; font-size: 0.75rem;">Cancel</button>
+                    <button class="btn btn-primary btn-sm" id="btn-confirm-cad-import" style="padding: 6px 12px; font-size: 0.75rem;" disabled>Construct Model</button>
                   </div>
                 </div>
               </div>
