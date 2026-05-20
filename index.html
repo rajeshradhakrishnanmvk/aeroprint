@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AeroPrint - 3D Printer & Architectural Design Simulator</title>
+  <!-- Google Fonts: Outfit (UI) and Orbitron (Console/Stats) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="logo-area">
+        <div class="logo-icon">
+          <i data-lucide="layers" class="glow-icon"></i>
+        </div>
+        <div class="logo-text">
+          <h1>AeroPrint</h1>
+          <span>Architectural 3D Simulator</span>
+        </div>
+      </div>
+      
+      <nav class="app-tabs">
+        <button class="tab-btn active" data-tab="design-tab">
+          <i data-lucide="pencil-ruler"></i> Design Studio
+        </button>
+        <button class="tab-btn" data-tab="simulator-tab" id="nav-simulator-btn">
+          <i data-lucide="cpu"></i> Printer Simulator
+        </button>
+      </nav>
+
+      <div class="header-status">
+        <div class="status-indicator ready" id="global-status-indicator"></div>
+        <span id="global-status-text">System Idle</span>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="app-workspace">
+      
+      <!-- TAB 1: DESIGN STUDIO -->
+      <section id="design-tab" class="tab-content active">
+        <div class="studio-layout">
+          <!-- Left Panel: Design Controls -->
+          <aside class="panel sidebar-panel">
+            <div class="panel-header">
+              <i data-lucide="sliders"></i>
+              <h2>Design Configurator</h2>
+            </div>
+            
+            <div class="panel-body scrollable">
+              <!-- Template Section -->
+              <div class="section-group">
+                <h3>Select Archetype</h3>
+                <div class="archetype-grid">
+                  <button class="archetype-btn active" data-template="std-window">
+                    <i data-lucide="square"></i>
+                    <span>Window</span>
+                  </button>
+                  <button class="archetype-btn" data-template="arch-window">
+                    <i data-lucide="key-round"></i>
+                    <span>Arched Window</span>
+                  </button>
+                  <button class="archetype-btn" data-template="slope-window">
+                    <i data-lucide="triangle"></i>
+                    <span>Slope Window</span>
+                  </button>
+                  <button class="archetype-btn" data-template="std-door">
+                    <i data-lucide="door-closed"></i>
+                    <span>Panel Door</span>
+                  </button>
+                  <button class="archetype-btn" data-template="sliding-door">
+                    <i data-lucide="columns"></i>
+                    <span>Sliding Door</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Main Dimensions -->
+              <div class="section-group">
+                <h3>Frame Dimensions</h3>
+                
+                <div class="control-row">
+                  <label for="dim-width">Width (mm)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="dim-width" min="400" max="1500" value="800" step="10">
+                    <span class="range-val" id="val-width">800</span>
+                  </div>
+                </div>
+
+                <div class="control-row">
+                  <label for="dim-height">Height (mm)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="dim-height" min="600" max="2200" value="1200" step="10">
+                    <span class="range-val" id="val-height">1200</span>
+                  </div>
+                </div>
+
+                <div class="control-row">
+                  <label for="dim-depth">Depth / Thickness (mm)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="dim-depth" min="40" max="120" value="70" step="5">
+                    <span class="range-val" id="val-depth">70</span>
+                  </div>
+                </div>
+
+                <div class="control-row">
+                  <label for="dim-frame-width">Frame Border Width (mm)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="dim-frame-width" min="30" max="90" value="50" step="5">
+                    <span class="range-val" id="val-frame-width">50</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Archetype Specifics (Hidden/Shown dynamically) -->
+              <div class="section-group" id="group-arched-opts" style="display: none;">
+                <h3>Arch Configuration</h3>
+                <div class="control-row">
+                  <label for="opt-arch-height">Arch Peak Height (mm)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="opt-arch-height" min="100" max="600" value="300" step="10">
+                    <span class="range-val" id="val-arch-height">300</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="section-group" id="group-sloped-opts" style="display: none;">
+                <h3>Slope Configuration</h3>
+                <div class="control-row">
+                  <label for="opt-left-height">Left Jamb Height (mm)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="opt-left-height" min="400" max="2200" value="1200" step="10">
+                    <span class="range-val" id="val-left-height">1200</span>
+                  </div>
+                </div>
+                <div class="control-row">
+                  <label for="opt-right-height">Right Jamb Height (mm)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="opt-right-height" min="400" max="2200" value="800" step="10">
+                    <span class="range-val" id="val-right-height">800</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Dividers / Panes -->
+              <div class="section-group" id="group-pane-opts">
+                <h3>Panels / Divisions</h3>
+                <div class="control-row">
+                  <label for="opt-cols">Vertical Sections (Cols)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="opt-cols" min="1" max="4" value="2" step="1">
+                    <span class="range-val" id="val-cols">2</span>
+                  </div>
+                </div>
+                <div class="control-row" id="row-rows">
+                  <label for="opt-rows">Horizontal Sections (Rows)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="opt-rows" min="1" max="4" value="2" step="1">
+                    <span class="range-val" id="val-rows">2</span>
+                  </div>
+                </div>
+                <div class="control-row" id="row-mullion-width">
+                  <label for="dim-mullion-width">Divider Width (mm)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="dim-mullion-width" min="15" max="45" value="25" step="5">
+                    <span class="range-val" id="val-mullion-width">25</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Appearance Aesthetics -->
+              <div class="section-group">
+                <h3>Visual Material</h3>
+                <div class="control-row">
+                  <label for="select-material">Frame Style</label>
+                  <select id="select-material">
+                    <option value="wood-dark">Polished Mahogany</option>
+                    <option value="wood-light">Natural Oak</option>
+                    <option value="metal-dark">Matte Charcoal Steel</option>
+                    <option value="metal-light">Anodized Aluminum</option>
+                    <option value="pvc-white">White PVC</option>
+                  </select>
+                </div>
+                <div class="control-row">
+                  <label for="select-glass">Glass Tint</label>
+                  <select id="select-glass">
+                    <option value="glass-clear">Clear Double Glaze</option>
+                    <option value="glass-frosted">Frosted / Opal</option>
+                    <option value="glass-tinted">Bronze Tinted</option>
+                    <option value="glass-none">No Glass (Open)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-footer">
+              <button class="btn btn-primary btn-full" id="btn-slice-redirect">
+                <i data-lucide="scissors"></i> Slicing Parameters
+              </button>
+            </div>
+          </aside>
+
+          <!-- Center Workspace: 2D Design Canvas -->
+          <section class="panel center-workspace-panel">
+            <div class="panel-header">
+              <i data-lucide="drafting-compass"></i>
+              <h2>2D Drafting Board & Geometrical Angles</h2>
+            </div>
+            <div class="panel-body canvas-container-2d">
+              <!-- Floating controls overlay -->
+              <div class="canvas-floating-controls">
+                <button id="btn-toggle-view-mode" class="header-select btn-toggle-view" title="Toggle between Elevation and Extrusion Profile views">
+                  <i data-lucide="layers" style="width: 13px; height: 13px; vertical-align: middle; margin-right: 4px;"></i>
+                  <span>Extrusion Die View</span>
+                </button>
+                <div class="control-group-rotation" id="canvas-rotation-control" style="display: flex; align-items: center; gap: 6px; background: rgba(0, 0, 0, 0.25); padding: 2px 10px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.08);">
+                  <i data-lucide="rotate-cw" style="width: 13px; height: 13px; color: var(--text-muted);"></i>
+                  <input type="range" id="canvas-rotation-slider" min="0" max="360" value="0" step="5" title="Rotate design 360 degrees" style="width: 80px; height: 4px; cursor: pointer; accent-color: var(--color-accent); margin: 0;">
+                  <span class="badge" id="canvas-rotation-val" style="font-size: 0.7rem; min-width: 32px; text-align: right; background: none; border: none; padding: 0;">0°</span>
+                </div>
+                
+                <!-- 2D / 3D Mode Toggle Switch -->
+                <div class="control-group-dimension" style="display: flex; gap: 2px; background: rgba(0, 0, 0, 0.25); padding: 2px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.08);">
+                  <button id="btn-canvas-2d" class="header-select active" style="padding: 2px 8px; border: none; border-radius: 4px; font-size: 0.75rem; background: var(--color-accent); color: white; cursor: pointer; font-weight: 500;">2D</button>
+                  <button id="btn-canvas-3d" class="header-select" style="padding: 2px 8px; border: none; border-radius: 4px; font-size: 0.75rem; background: transparent; color: var(--text-muted); cursor: pointer; font-weight: 500;">3D</button>
+                </div>
+
+                <!-- 3D Auto Rotate Button -->
+                <button id="btn-toggle-autorotate" class="header-select btn-toggle-view" style="display: none;" title="Toggle 3D Auto-Rotation">
+                  <i data-lucide="play" style="width: 12px; height: 12px; vertical-align: middle; margin-right: 3px;"></i>
+                  <span>Auto Rotate</span>
+                </button>
+
+                <select id="canvas-archetype-select" class="header-select">
+                  <option value="std-window">Window</option>
+                  <option value="arch-window">Arched Window</option>
+                  <option value="slope-window">Slope Window</option>
+                  <option value="std-door">Panel Door</option>
+                  <option value="sliding-door">Sliding Door</option>
+                </select>
+                <span class="badge">Scale 1:10</span>
+              </div>
+              
+              <!-- Floating Die Metrics Panel -->
+              <div class="die-metrics-panel" id="die-metrics-panel" style="display: none;">
+                <div class="die-metrics-header">
+                  <i data-lucide="activity"></i>
+                  <h3>Die Holder Validation</h3>
+                </div>
+                <div class="die-metrics-body">
+                  <div class="metric-row">
+                    <span class="m-label">CCD Bounding Circle:</span>
+                    <span class="m-value" id="die-metric-ccd">0 mm</span>
+                  </div>
+                  <div class="metric-row">
+                    <span class="m-label">Die Holder Limit:</span>
+                    <span class="m-value">180 mm</span>
+                  </div>
+                  <div class="metric-row">
+                    <span class="m-label">Suitability Status:</span>
+                    <span class="badge" id="die-metric-status">UNKNOWN</span>
+                  </div>
+                  <hr class="metric-divider">
+                  <div class="metric-row">
+                    <span class="m-label">Profile Solid Area:</span>
+                    <span class="m-value" id="die-metric-area">0 mm²</span>
+                  </div>
+                  <div class="metric-row">
+                    <span class="m-label">Profile Perimeter:</span>
+                    <span class="m-value" id="die-metric-perimeter">0 mm</span>
+                  </div>
+                  <div class="metric-row">
+                    <span class="m-label">Flow Complexity (P/A):</span>
+                    <span class="m-value" id="die-metric-complexity">0.00</span>
+                  </div>
+                </div>
+              </div>
+              
+              <!-- Scrollable wrapper for the SVG -->
+              <div class="canvas-scroll-wrap" id="canvas-2d-view">
+                <svg id="editor-svg" viewBox="0 0 600 600" width="600" height="600">
+                  <defs>
+                    <pattern id="grid-pattern" width="20" height="20" patternUnits="userSpaceOnUse">
+                      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(255, 255, 255, 0.05)" stroke-width="1"/>
+                    </pattern>
+                    <pattern id="grid-pattern-major" width="100" height="100" patternUnits="userSpaceOnUse">
+                      <rect width="100" height="100" fill="url(#grid-pattern)" />
+                      <path d="M 100 0 L 0 0 0 100" fill="none" stroke="rgba(255, 255, 255, 0.12)" stroke-width="1.5"/>
+                    </pattern>
+                  </defs>
+                  <!-- Background Grid -->
+                  <rect width="100%" height="100%" fill="url(#grid-pattern-major)" />
+                  <g id="svg-model-group"></g>
+                  <g id="svg-annotations-group"></g>
+                  <g id="svg-handles-group"></g>
+                </svg>
+              </div>
+
+              <!-- 3D Solid Preview Container (Grounded inside the Canvas viewport) -->
+              <div id="canvas-3d-view" style="display: none; width: 100%; height: 600px; max-height: 600px; background: #0a0c12; border-radius: 8px; overflow: hidden; position: relative;">
+                <div class="loading-overlay" id="canvas-3d-loading" style="display: none;">
+                  <div class="spinner"></div>
+                  <p>Generating 3D Extrusion Solid...</p>
+                </div>
+              </div>
+            </div>
+            <div class="workspace-hint">
+              <i data-lucide="info"></i> Use the sliders on the left or drag elements directly in the viewport. Angles are calculated relative to horizontal.
+            </div>
+          </section>
+
+          <!-- Right Workspace: 3D Object Preview -->
+          <section class="panel right-preview-panel">
+            <div class="panel-header">
+              <i data-lucide="view"></i>
+              <h2>3D Solid Preview</h2>
+            </div>
+            <div class="panel-body canvas-container-3d" id="preview-3d-canvas-container">
+              <!-- Three.js Canvas goes here -->
+              <div class="loading-overlay" id="preview-loading">
+                <div class="spinner"></div>
+                <p>Generating 3D Solid Model...</p>
+              </div>
+            </div>
+            <div class="preview-actions">
+              <button class="btn btn-secondary icon-only-btn" id="btn-reset-cam-preview" title="Reset Camera">
+                <i data-lucide="rotate-ccw"></i>
+              </button>
+              <button class="btn btn-secondary" id="btn-toggle-wireframe">
+                <i data-lucide="grid"></i> Wireframe
+              </button>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- TAB 2: PRINTER SIMULATOR -->
+      <section id="simulator-tab" class="tab-content">
+        <div class="simulator-layout">
+          <!-- Left Panel: Slicing & Filament Settings -->
+          <aside class="panel sidebar-panel">
+            <div class="panel-header">
+              <i data-lucide="layers"></i>
+              <h2>Slicer & Filament</h2>
+            </div>
+
+            <div class="panel-body scrollable">
+              <!-- Slicing Specs -->
+              <div class="section-group">
+                <h3>Slicing Parameters</h3>
+                
+                <div class="control-row">
+                  <label for="slice-layer-height">Layer Height</label>
+                  <select id="slice-layer-height">
+                    <option value="0.15">0.15 mm (Fine Detail)</option>
+                    <option value="0.20" selected>0.20 mm (Normal)</option>
+                    <option value="0.28">0.28 mm (Draft)</option>
+                    <option value="0.40">0.40 mm (Coarse)</option>
+                  </select>
+                </div>
+
+                <div class="control-row">
+                  <label for="slice-infill-density">Infill Density (%)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="slice-infill-density" min="0" max="60" value="15" step="5">
+                    <span class="range-val" id="val-infill-density">15%</span>
+                  </div>
+                </div>
+
+                <div class="control-row">
+                  <label for="slice-infill-pattern">Infill Pattern</label>
+                  <select id="slice-infill-pattern">
+                    <option value="grid">Grid (Rigid & Fast)</option>
+                    <option value="rectilinear">Rectilinear</option>
+                    <option value="honeycomb">Honeycomb (Aesthetic)</option>
+                    <option value="gyroid">Gyroid (Organic/Strong)</option>
+                  </select>
+                </div>
+
+                <div class="control-row">
+                  <label for="slice-print-speed">Print Speed (mm/s)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="slice-print-speed" min="30" max="250" value="100" step="10">
+                    <span class="range-val" id="val-print-speed">100</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Filament Specs -->
+              <div class="section-group">
+                <h3>Filament Profile</h3>
+                
+                <div class="control-row">
+                  <label for="filament-material">Material Type</label>
+                  <select id="filament-material">
+                    <option value="pla" selected>PLA (Standard, Easy)</option>
+                    <option value="abs">ABS (Tough, High-Temp)</option>
+                    <option value="petg">PETG (Durable, Weatherproof)</option>
+                    <option value="tpu">TPU (Flexible Rubber)</option>
+                  </select>
+                </div>
+
+                <div class="control-row">
+                  <label for="filament-color">Filament Color</label>
+                  <div class="color-picker-row">
+                    <button class="color-dot active" data-color="#ff3e3e" style="background-color: #ff3e3e;"></button>
+                    <button class="color-dot" data-color="#3b82f6" style="background-color: #3b82f6;"></button>
+                    <button class="color-dot" data-color="#10b981" style="background-color: #10b981;"></button>
+                    <button class="color-dot" data-color="#f59e0b" style="background-color: #f59e0b;"></button>
+                    <button class="color-dot" data-color="#ffffff" style="background-color: #ffffff;"></button>
+                    <button class="color-dot" data-color="#2a2a2a" style="background-color: #2a2a2a;"></button>
+                  </div>
+                </div>
+
+                <div class="control-row">
+                  <label for="filament-cost">Filament Cost ($/kg)</label>
+                  <div class="input-range-wrap">
+                    <input type="range" id="filament-cost" min="10" max="80" value="25" step="1">
+                    <span class="range-val" id="val-filament-cost">25</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Print/Slicer Statistics -->
+              <div class="section-group card-group">
+                <h3>Slicer Calculations</h3>
+                <div class="stats-panel">
+                  <div class="stat-box">
+                    <span class="stat-label">Print Time Estimate</span>
+                    <span class="stat-value text-glow" id="stat-print-time">0h 0m</span>
+                  </div>
+                  <div class="stat-box">
+                    <span class="stat-label">Total Layers</span>
+                    <span class="stat-value" id="stat-total-layers">0</span>
+                  </div>
+                  <div class="stat-box">
+                    <span class="stat-label">Filament Length</span>
+                    <span class="stat-value" id="stat-filament-len">0.00 m</span>
+                  </div>
+                  <div class="stat-box">
+                    <span class="stat-label">Filament Weight</span>
+                    <span class="stat-value" id="stat-filament-wt">0.00 g</span>
+                  </div>
+                  <div class="stat-box">
+                    <span class="stat-label">Material Cost</span>
+                    <span class="stat-value text-glow" id="stat-material-cost">$0.00</span>
+                  </div>
+                  <div class="stat-box">
+                    <span class="stat-label">G-code Size</span>
+                    <span class="stat-value" id="stat-gcode-lines">0 lines</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-footer">
+              <button class="btn btn-accent btn-full" id="btn-run-slicer">
+                <i data-lucide="scissors"></i> Slice Design Model
+              </button>
+            </div>
+          </aside>
+
+          <!-- Middle Panel: 3D Printer Simulator View -->
+          <section class="panel center-simulator-panel">
+            <div class="panel-header">
+              <i data-lucide="printer"></i>
+              <h2>3D Printer Physics Simulation</h2>
+              <div class="panel-header-actions">
+                <div class="sim-sound-control">
+                  <i data-lucide="volume-2" id="sound-icon"></i>
+                  <span>Stepper Sound</span>
+                  <label class="switch">
+                    <input type="checkbox" id="toggle-sound">
+                    <span class="slider-round"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+            
+            <div class="panel-body canvas-container-3d" id="simulator-3d-canvas-container">
+              <!-- Three.js Canvas goes here -->
+              <div class="loading-overlay" id="simulator-loading" style="display: none;">
+                <div class="spinner"></div>
+                <p>Generating Print Job Toolpaths...</p>
+              </div>
+
+              <!-- Heating Overlay / Banner -->
+              <div class="heating-overlay" id="heating-overlay" style="display: none;">
+                <div class="heating-card">
+                  <i data-lucide="thermometer" class="heating-icon pulse"></i>
+                  <h3>Heating Extruder & Bed</h3>
+                  <p>Pre-heating printer components for printing profile...</p>
+                  <div class="temp-bars">
+                    <div class="temp-bar-wrap">
+                      <span class="temp-name">Extruder</span>
+                      <div class="progress-bar-container">
+                        <div class="progress-bar-fill" id="temp-extruder-fill" style="width: 10%;"></div>
+                      </div>
+                      <span class="temp-nums" id="temp-extruder-nums">25°C / 205°C</span>
+                    </div>
+                    <div class="temp-bar-wrap">
+                      <span class="temp-name">Heated Bed</span>
+                      <div class="progress-bar-container">
+                        <div class="progress-bar-fill" id="temp-bed-fill" style="width: 15%;"></div>
+                      </div>
+                      <span class="temp-nums" id="temp-bed-nums">25°C / 60°C</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Playback Control Bar -->
+            <div class="simulator-controls-bar">
+              <div class="control-btn-group">
+                <button class="btn btn-primary" id="btn-sim-play" disabled>
+                  <i data-lucide="play"></i> Start Print
+                </button>
+                <button class="btn btn-secondary icon-only-btn" id="btn-sim-pause" disabled title="Pause Simulation">
+                  <i data-lucide="pause"></i>
+                </button>
+                <button class="btn btn-danger icon-only-btn" id="btn-sim-stop" disabled title="Cancel / Reset Print">
+                  <i data-lucide="square"></i>
+                </button>
+              </div>
+
+              <div class="sim-slider-group slider-progress">
+                <span class="slider-label">Progress</span>
+                <input type="range" id="sim-progress-slider" min="0" max="1000" value="0" disabled>
+                <span class="slider-value" id="sim-progress-percent">0%</span>
+              </div>
+
+              <div class="sim-slider-group slider-speed">
+                <span class="slider-label">Sim Speed</span>
+                <input type="range" id="sim-speed-slider" min="1" max="25" value="5">
+                <span class="slider-value" id="sim-speed-val">5x</span>
+              </div>
+
+              <div class="control-btn-group right-align">
+                <button class="btn btn-secondary" id="btn-toggle-cam-track" title="Track Print Head">
+                  <i data-lucide="eye"></i> Focus Head
+                </button>
+                <button class="btn btn-secondary" id="btn-export-gcode" disabled>
+                  <i data-lucide="download"></i> Export G-Code
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Right Panel: Slicer View & Live Console Output -->
+          <section class="panel right-console-panel">
+            <div class="panel-header">
+              <i data-lucide="terminal"></i>
+              <h2>Layer Inspector & G-Code Console</h2>
+            </div>
+            
+            <div class="panel-body split-right">
+              <!-- Top: Layer Visualizer (2D Toolpath Vector Preview) -->
+              <div class="layer-visualizer-container">
+                <div class="layer-header">
+                  <span>Layer Toolpath View</span>
+                  <div class="layer-indicator-badge">
+                    Layer <span id="layer-active-val">0</span> / <span id="layer-total-val">0</span>
+                  </div>
+                </div>
+                <div class="layer-canvas-wrap">
+                  <canvas id="layer-path-canvas" width="220" height="220"></gcode-canvas>
+                </div>
+                <div class="layer-slider-wrap">
+                  <input type="range" id="layer-inspector-slider" min="1" max="100" value="1" disabled>
+                </div>
+                <div class="layer-legend">
+                  <span class="legend-item"><span class="legend-color outer-wall"></span>Outer</span>
+                  <span class="legend-item"><span class="legend-color inner-wall"></span>Inner</span>
+                  <span class="legend-item"><span class="legend-color infill"></span>Infill</span>
+                  <span class="legend-item"><span class="legend-color travel"></span>Travel</span>
+                </div>
+              </div>
+
+              <!-- Bottom: Interactive Scrolling Console -->
+              <div class="console-log-container">
+                <div class="console-header">
+                  <span>Printer Output Console</span>
+                  <button class="btn-clear-console" id="btn-clear-console">Clear</button>
+                </div>
+                <div class="console-body" id="console-logs">
+                  <div class="console-line system">AeroPrint 3D firmware initialised.</div>
+                  <div class="console-line system">Ready to load design sliced paths.</div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+  
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
