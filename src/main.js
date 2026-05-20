@@ -35,7 +35,12 @@ const state = {
   viewMode: 'elevation',
   rotation: 0,
   canvasMode: '2d',
-  autoRotate: false
+  autoRotate: false,
+  canvasTheme: 'charcoal',
+  gridSize: 20,
+  gridSnap: true,
+  canvasZoom: 1.0,
+  showDims: true
 };
 
 // Coordinator class
@@ -82,6 +87,9 @@ class App {
     
     // Instantiate Guided Wizard
     this.wizard = new GuidedWizard(this);
+    
+    // Bind Canvas settings and BOM
+    this.setupCanvasCustomizerAndBOM();
     
     // Sync initial template to canvas archetype select
     const canvasSelect = document.getElementById('canvas-archetype-select');
@@ -400,6 +408,316 @@ class App {
         state.isJobDirty = true;
       });
     });
+  }
+
+  // --- CANVAS CUSTOMIZER & BOM CONTROLS ---
+  setupCanvasCustomizerAndBOM() {
+    // Gear Button to toggle settings panel
+    const btnToggleSettings = document.getElementById('btn-toggle-canvas-settings');
+    const settingsCard = document.getElementById('canvas-settings-card');
+    const btnCloseSettings = document.getElementById('btn-close-canvas-settings');
+    
+    if (btnToggleSettings && settingsCard) {
+      btnToggleSettings.addEventListener('click', () => {
+        const isHidden = settingsCard.style.display === 'none';
+        settingsCard.style.display = isHidden ? 'flex' : 'none';
+        
+        // Auto close wizard card if open
+        const wizardCard = document.getElementById('guided-wizard-card');
+        if (wizardCard && isHidden) wizardCard.style.display = 'none';
+      });
+    }
+    
+    if (btnCloseSettings && settingsCard) {
+      btnCloseSettings.addEventListener('click', () => {
+        settingsCard.style.display = 'none';
+      });
+    }
+    
+    // Theme Select
+    const themeSelect = document.getElementById('setting-canvas-theme');
+    if (themeSelect) {
+      themeSelect.addEventListener('change', (e) => {
+        state.canvasTheme = e.target.value;
+        this.updateAll();
+      });
+    }
+    
+    // Grid Size Select
+    const gridSzSelect = document.getElementById('setting-grid-size');
+    if (gridSzSelect) {
+      gridSzSelect.addEventListener('change', (e) => {
+        state.gridSize = parseInt(e.target.value);
+        this.updateAll();
+      });
+    }
+    
+    // Grid Snap Checkbox
+    const snapCheckbox = document.getElementById('setting-grid-snap');
+    if (snapCheckbox) {
+      snapCheckbox.addEventListener('change', (e) => {
+        state.gridSnap = e.target.checked;
+      });
+    }
+    
+    // Show Dimensions Checkbox
+    const dimsCheckbox = document.getElementById('setting-show-dims');
+    if (dimsCheckbox) {
+      dimsCheckbox.addEventListener('change', (e) => {
+        state.showDims = e.target.checked;
+        this.updateAll();
+      });
+    }
+    
+    // Canvas Scale Zoom Slider
+    const zoomSlider = document.getElementById('setting-canvas-zoom');
+    const zoomVal = document.getElementById('val-canvas-zoom');
+    if (zoomSlider) {
+      zoomSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        state.canvasZoom = val;
+        if (zoomVal) zoomVal.textContent = `${Math.round(val * 100)}%`;
+        this.updateAll();
+      });
+    }
+    
+    // BOM Modal Toggle Buttons
+    const btnExportBOM = document.getElementById('btn-export-bom');
+    const bomModal = document.getElementById('bom-modal');
+    const btnCloseBOM = document.getElementById('btn-close-bom');
+    
+    if (btnExportBOM) {
+      btnExportBOM.addEventListener('click', () => {
+        this.showBOM();
+      });
+    }
+    
+    if (btnCloseBOM && bomModal) {
+      btnCloseBOM.addEventListener('click', () => {
+        bomModal.style.display = 'none';
+      });
+    }
+    
+    // Export BOM Buttons
+    const btnExportCSV = document.getElementById('btn-bom-csv');
+    const btnExportJSON = document.getElementById('btn-bom-json');
+    if (btnExportCSV) btnExportCSV.addEventListener('click', () => this.downloadBOMCSV());
+    if (btnExportJSON) btnExportJSON.addEventListener('click', () => this.downloadBOMJSON());
+  }
+
+  showBOM() {
+    const bom = this.getBOM();
+    
+    // Update metadata
+    document.getElementById('bom-meta-template').textContent = state.template.toUpperCase().replace('-', ' ');
+    document.getElementById('bom-meta-dims').textContent = `${state.width} x ${state.height} x ${state.depth} mm`;
+    
+    // Get materials names
+    let matName = 'uPVC White';
+    if (state.material.includes('wood')) matName = 'Timber Oak';
+    else if (state.material.includes('metal')) matName = 'Anthracite Steel';
+    else if (state.material.includes('aluminum')) matName = 'Anodized Aluminum';
+    document.getElementById('bom-meta-material').textContent = `${matName} / ${state.glassType.replace('glass-', '').toUpperCase()}`;
+    
+    // Populate Table
+    const tableBody = document.getElementById('bom-table-rows');
+    tableBody.innerHTML = '';
+    
+    bom.items.forEach(item => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td style="padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.06);">${item.name}</td>
+        <td style="padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); text-align: right;">${item.qty.toFixed(item.unit === 'pcs' ? 0 : 2)}</td>
+        <td style="padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.06);">${item.unit}</td>
+        <td style="padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); text-align: right;">${item.weight.toFixed(2)} kg</td>
+        <td style="padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); text-align: right;">$${item.cost.toFixed(2)}</td>
+      `;
+      tableBody.appendChild(tr);
+    });
+    
+    // Update totals
+    document.getElementById('bom-total-weight').textContent = `${bom.totalWeight.toFixed(2)} kg`;
+    document.getElementById('bom-total-cost').textContent = `$${bom.totalCost.toFixed(2)}`;
+    
+    // Display Modal
+    document.getElementById('bom-modal').style.display = 'flex';
+  }
+
+  getBOM() {
+    const w = state.width;
+    const h = state.height;
+    const fw = state.frameWidth;
+    const cols = state.cols;
+    const rows = state.rows;
+    const mw = state.mullionWidth || 25;
+    
+    // 1. Frame perimeter calculation
+    let frameLength = 0;
+    if (state.template === 'std-window' || state.template === 'std-door' || state.template === 'sliding-door') {
+      frameLength = 2 * (w + h);
+    } else if (state.template === 'arch-window') {
+      const ah = state.archHeight;
+      const straightH = h - ah;
+      const chord = w;
+      const r = (chord * chord / (8 * ah)) + (ah / 2);
+      const angle = 2 * Math.asin(chord / (2 * r));
+      const arcLength = r * angle;
+      frameLength = w + 2 * straightH + arcLength;
+    } else if (state.template === 'slope-window') {
+      const lh = state.leftHeight;
+      const rh = state.rightHeight;
+      const slope = Math.sqrt(w * w + Math.pow(lh - rh, 2));
+      frameLength = w + lh + rh + slope;
+    }
+    const frameLengthM = frameLength / 1000;
+    
+    // 2. Mullions
+    const vertMullionsQty = cols - 1;
+    const horizMullionsQty = rows - 1;
+    const mullionLengthVert = vertMullionsQty * (h - 2 * fw);
+    const mullionLengthHoriz = horizMullionsQty * (w - 2 * fw);
+    const totalMullionLengthM = (mullionLengthVert + mullionLengthHoriz) / 1000;
+    
+    // 3. Profiles Weight and Cost per meter
+    let density = 1.4;
+    let costPerM = 6.5;
+    let materialLabel = "uPVC Frame Profile";
+    if (state.material.includes('wood')) {
+      density = 0.95;
+      costPerM = 12.0;
+      materialLabel = "Timber Oak Frame Profile";
+    } else if (state.material.includes('metal')) {
+      density = 2.1;
+      costPerM = 15.5;
+      materialLabel = "Steel Industrial Frame Profile";
+    } else if (state.material.includes('aluminum')) {
+      density = 1.15;
+      costPerM = 9.5;
+      materialLabel = "Anodized Aluminum Profile";
+    }
+    
+    const frameWeight = frameLengthM * density;
+    const frameCost = frameLengthM * costPerM;
+    
+    const mullionWeight = totalMullionLengthM * density;
+    const mullionCost = totalMullionLengthM * costPerM;
+    
+    // 4. Glass calculation
+    const numPanes = cols * rows;
+    const glassW = (w - 2 * fw - vertMullionsQty * mw) / cols;
+    const glassH = (h - 2 * fw - horizMullionsQty * mw) / rows;
+    const paneAreaM2 = (glassW / 1000) * (glassH / 1000);
+    const totalGlassAreaM2 = numPanes * paneAreaM2;
+    
+    let glassCostPerM2 = 45.0;
+    let glassLabel = "Double Glazed Unit (Clear)";
+    if (state.glassType.includes('frosted')) {
+      glassCostPerM2 = 65.0;
+      glassLabel = "Double Glazed Unit (Frosted)";
+    } else if (state.glassType.includes('tinted') || state.glassType.includes('lowe')) {
+      glassCostPerM2 = 85.0;
+      glassLabel = "Double Glazed Unit (Low-E Tinted)";
+    }
+    
+    const glassWeight = totalGlassAreaM2 * 20;
+    const glassCost = totalGlassAreaM2 * glassCostPerM2;
+    
+    // 5. Gaskets
+    const gasketLengthPerPane = 2 * (glassW + glassH);
+    const totalGasketLengthM = (numPanes * gasketLengthPerPane * 2) / 1000;
+    const gasketWeight = totalGasketLengthM * 0.05;
+    const gasketCost = totalGasketLengthM * 0.75;
+    
+    // 6. Steel reinforcement (inside the frames)
+    const steelLengthM = Math.max(0, frameLengthM * 0.9);
+    const steelWeight = steelLengthM * 2.2;
+    const steelCost = steelLengthM * 3.8;
+    
+    // 7. Hardware
+    let hingesCount = 2;
+    let hingeCostUnit = 5.0;
+    let latchCostUnit = 12.0;
+    let latchCount = 1;
+    let hardwareLabel = "Window Handle & Hinge Pack";
+    
+    if (state.template === 'std-door') {
+      hingesCount = 3;
+      hingeCostUnit = 12.0;
+      latchCostUnit = 35.0;
+      hardwareLabel = "Heavy Duty Door Lockset & Hinges";
+    } else if (state.template === 'sliding-door') {
+      hingesCount = 4;
+      hingeCostUnit = 15.0;
+      latchCostUnit = 35.0;
+      hardwareLabel = "Sliding Door Roller & Lock Kit";
+    }
+    
+    const hingesCost = hingesCount * hingeCostUnit;
+    const latchCost = latchCount * latchCostUnit;
+    const totalHardwareCost = hingesCost + latchCost;
+    const hardwareWeight = hingesCount * 0.4 + latchCount * 0.8;
+    
+    const items = [
+      { name: materialLabel, qty: frameLengthM, unit: 'm', weight: frameWeight, cost: frameCost },
+      { name: "Mullion Divider Profiles", qty: totalMullionLengthM, unit: 'm', weight: mullionWeight, cost: mullionCost },
+      { name: "Internal Steel Reinforcement Core", qty: steelLengthM, unit: 'm', weight: steelWeight, cost: steelCost },
+      { name: glassLabel, qty: totalGlassAreaM2, unit: 'm²', weight: glassWeight, cost: glassCost },
+      { name: "EPDM Rubber Seal Gaskets", qty: totalGasketLengthM, unit: 'm', weight: gasketWeight, cost: gasketCost },
+      { name: hardwareLabel, qty: 1, unit: 'set', weight: hardwareWeight, cost: totalHardwareCost }
+    ];
+    
+    if (state.slicedJob) {
+      const filamentWeightKg = 0.180;
+      const filamentCost = filamentWeightKg * (state.filamentCost || 25.0);
+      items.push({
+        name: "3D Printed Prototype Filament (" + state.filamentMaterial.toUpperCase() + ")",
+        qty: filamentWeightKg,
+        unit: 'kg',
+        weight: filamentWeightKg,
+        cost: filamentCost
+      });
+    }
+    
+    let totalWeight = 0;
+    let totalCost = 0;
+    items.forEach(item => {
+      totalWeight += item.weight;
+      totalCost += item.cost;
+    });
+    
+    return {
+      items,
+      totalWeight,
+      totalCost
+    };
+  }
+
+  downloadBOMJSON() {
+    const bom = this.getBOM();
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(bom, null, 2));
+    const dlAnchorElem = document.createElement('a');
+    dlAnchorElem.setAttribute("href", dataStr);
+    dlAnchorElem.setAttribute("download", `aeroprint_bom_${state.template}.json`);
+    dlAnchorElem.click();
+    this.logToConsole("BOM JSON file exported.");
+  }
+
+  downloadBOMCSV() {
+    const bom = this.getBOM();
+    let csvContent = "data:text/csv;charset=utf-8,";
+    csvContent += "Item Name,Quantity,Unit,Weight (kg),Cost ($)\n";
+    
+    bom.items.forEach(item => {
+      csvContent += `"${item.name}",${item.qty.toFixed(2)},${item.unit},${item.weight.toFixed(2)},${item.cost.toFixed(2)}\n`;
+    });
+    
+    csvContent += `\n"Total",,,${bom.totalWeight.toFixed(2)},${bom.totalCost.toFixed(2)}\n`;
+    
+    const dlAnchorElem = document.createElement('a');
+    dlAnchorElem.setAttribute("href", encodeURI(csvContent));
+    dlAnchorElem.setAttribute("download", `aeroprint_bom_${state.template}.csv`);
+    dlAnchorElem.click();
+    this.logToConsole("BOM CSV file exported.");
   }
 
   // --- SIMULATOR PLAYBACK CONTROLS ---

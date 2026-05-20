@@ -244,6 +244,18 @@
                   <span style="color: #93c5fd;">Guide Me</span>
                 </button>
 
+                <!-- Canvas Customization Settings Button -->
+                <button id="btn-toggle-canvas-settings" class="header-select btn-toggle-view" title="Canvas Customization Settings">
+                  <i data-lucide="settings" style="width: 13px; height: 13px; vertical-align: middle; margin-right: 4px; color: #a8a29e;"></i>
+                  <span>Canvas Config</span>
+                </button>
+
+                <!-- Bill of Materials (BOM) Button -->
+                <button id="btn-export-bom" class="header-select btn-toggle-view" style="border: 1px solid rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.1);" title="Export Bill of Materials">
+                  <i data-lucide="file-spreadsheet" style="width: 13px; height: 13px; vertical-align: middle; margin-right: 4px; color: #34d399;"></i>
+                  <span style="color: #a7f3d0;">Extract BOM</span>
+                </button>
+
                 <select id="canvas-archetype-select" class="header-select">
                   <option value="std-window">Window</option>
                   <option value="arch-window">Arched Window</option>
@@ -303,9 +315,13 @@
                   </defs>
                   <!-- Background Grid -->
                   <rect width="100%" height="100%" fill="url(#grid-pattern-major)" />
-                  <g id="svg-model-group"></g>
-                  <g id="svg-annotations-group"></g>
-                  <g id="svg-handles-group"></g>
+                   
+                  <!-- Viewport group for zooming and panning -->
+                  <g id="svg-viewport-group">
+                    <g id="svg-model-group"></g>
+                    <g id="svg-annotations-group"></g>
+                    <g id="svg-handles-group"></g>
+                  </g>
                 </svg>
               </div>
 
@@ -344,6 +360,101 @@
                     <span class="dot"></span>
                   </div>
                   <button class="btn btn-primary btn-sm" id="btn-wizard-next" style="padding: 4px 10px; font-size: 0.75rem;">Next</button>
+                </div>
+              </div>
+
+              <!-- Floating Canvas Settings Configuration Card -->
+              <div class="canvas-settings-card" id="canvas-settings-card" style="display: none;">
+                <div class="wizard-header">
+                  <div class="wizard-title-area">
+                    <i data-lucide="settings" style="width: 16px; height: 16px; color: var(--color-accent); margin-right: 6px;"></i>
+                    <h3 style="margin: 0; font-size: 0.9rem; font-weight: 600; color: white;">Canvas Config</h3>
+                  </div>
+                  <button class="wizard-close-btn" id="btn-close-canvas-settings" title="Close Settings">&times;</button>
+                </div>
+                <div class="wizard-body" style="gap: 12px; margin-top: 10px;">
+                  <div class="setting-row" style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 0.75rem; color: var(--text-muted); font-weight: 500;">CAD Blueprint Theme</label>
+                    <select id="setting-canvas-theme" class="header-select" style="width: 100%; height: 32px; background: rgba(0, 0, 0, 0.4);">
+                      <option value="charcoal">Charcoal Dark (Default)</option>
+                      <option value="blueprint">Blueprint CAD (Cyan)</option>
+                      <option value="slate">Slate Steel (Matte)</option>
+                      <option value="light">Classic Light (High-Contrast)</option>
+                    </select>
+                  </div>
+                  <div class="setting-row" style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 0.75rem; color: var(--text-muted); font-weight: 500;">Grid Density Spacing</label>
+                    <select id="setting-grid-size" class="header-select" style="width: 100%; height: 32px; background: rgba(0, 0, 0, 0.4);">
+                      <option value="10">10 mm (Dense Grid)</option>
+                      <option value="20" selected>20 mm (Standard Grid)</option>
+                      <option value="50">50 mm (Wide Grid)</option>
+                      <option value="0">Hide Grid Pattern</option>
+                    </select>
+                  </div>
+                  <div style="display: flex; gap: 15px; align-items: center; justify-content: space-between;">
+                    <div style="display: flex; gap: 6px; align-items: center;">
+                      <input type="checkbox" id="setting-grid-snap" checked style="cursor: pointer; width: 14px; height: 14px; accent-color: var(--color-accent);">
+                      <label for="setting-grid-snap" style="font-size: 0.75rem; cursor: pointer; color: white;">Snap to Grid</label>
+                    </div>
+                    <div style="display: flex; gap: 6px; align-items: center;">
+                      <input type="checkbox" id="setting-show-dims" checked style="cursor: pointer; width: 14px; height: 14px; accent-color: var(--color-accent);">
+                      <label for="setting-show-dims" style="font-size: 0.75rem; cursor: pointer; color: white;">Show Dimensions</label>
+                    </div>
+                  </div>
+                  <div class="setting-row" style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 0.75rem; color: var(--text-muted); font-weight: 500;">Canvas Scale Zoom: <span id="val-canvas-zoom" style="color: white; font-weight: 600;">100%</span></label>
+                    <input type="range" id="setting-canvas-zoom" min="0.5" max="2.0" step="0.1" value="1.0" style="width: 100%; height: 4px; cursor: pointer; accent-color: var(--color-accent);">
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bill of Materials (BOM) Floating Modal Overlay -->
+              <div class="bom-modal-overlay" id="bom-modal" style="display: none;">
+                <div class="bom-modal-card">
+                  <div class="bom-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255, 255, 255, 0.12); padding-bottom: 10px;">
+                    <div class="bom-title" style="display: flex; align-items: center;">
+                      <i data-lucide="file-text" style="width: 20px; height: 20px; color: var(--color-success); margin-right: 8px;"></i>
+                      <h2 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: white;">Bill of Materials (BOM)</h2>
+                    </div>
+                    <button class="bom-close-btn" id="btn-close-bom" title="Close BOM" style="background: none; border: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer;">&times;</button>
+                  </div>
+                  
+                  <div class="bom-body" style="display: flex; flex-direction: column; gap: 12px; margin-top: 12px;">
+                    <div class="bom-meta" style="display: flex; gap: 16px; background: rgba(255, 255, 255, 0.03); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.05); font-size: 0.75rem;">
+                      <div><strong>Archetype:</strong> <span id="bom-meta-template">-</span></div>
+                      <div><strong>Dimensions:</strong> <span id="bom-meta-dims">-</span></div>
+                      <div><strong>Material:</strong> <span id="bom-meta-material">-</span></div>
+                    </div>
+                    
+                    <div class="bom-table-container" style="max-height: 280px; overflow-y: auto; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px;">
+                      <table class="bom-table" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.75rem;">
+                        <thead style="background: rgba(255, 255, 255, 0.02); border-bottom: 1px solid rgba(255, 255, 255, 0.08); position: sticky; top: 0;">
+                          <tr>
+                            <th style="padding: 8px 12px; color: var(--text-muted); font-weight: 600;">Description</th>
+                            <th style="padding: 8px 12px; color: var(--text-muted); font-weight: 600; text-align: right;">Quantity</th>
+                            <th style="padding: 8px 12px; color: var(--text-muted); font-weight: 600;">Unit</th>
+                            <th style="padding: 8px 12px; color: var(--text-muted); font-weight: 600; text-align: right;">Est. Weight</th>
+                            <th style="padding: 8px 12px; color: var(--text-muted); font-weight: 600; text-align: right;">Est. Cost</th>
+                          </tr>
+                        </thead>
+                        <tbody id="bom-table-rows">
+                          <!-- Generated dynamically -->
+                        </tbody>
+                        <tfoot style="border-top: 1px solid rgba(255, 255, 255, 0.15); background: rgba(0, 0, 0, 0.2); font-weight: 700;">
+                          <tr>
+                            <td colspan="3" style="padding: 8px 12px; color: white;">Total Estimates</td>
+                            <td id="bom-total-weight" style="padding: 8px 12px; text-align: right; color: var(--color-success);">0.00 kg</td>
+                            <td id="bom-total-cost" style="padding: 8px 12px; text-align: right; color: var(--color-success);">$0.00</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                  
+                  <div class="bom-footer" style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 10px;">
+                    <button class="btn btn-secondary" id="btn-bom-csv" style="padding: 6px 12px; font-size: 0.75rem;">Export CSV</button>
+                    <button class="btn btn-primary" id="btn-bom-json" style="padding: 6px 12px; font-size: 0.75rem;">Export JSON</button>
+                  </div>
                 </div>
               </div>
             </div>

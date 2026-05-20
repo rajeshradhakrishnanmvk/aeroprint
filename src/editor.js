@@ -7,6 +7,7 @@ export class Editor {
     this.modelGroup = this.svg.getElementById('svg-model-group');
     this.annotationsGroup = this.svg.getElementById('svg-annotations-group');
     this.handlesGroup = this.svg.getElementById('svg-handles-group');
+    this.viewportGroup = this.svg.getElementById('svg-viewport-group');
     
     this.draggedHandle = null;
     this.setupDragEvents();
@@ -40,6 +41,54 @@ export class Editor {
     this.modelGroup.innerHTML = '';
     this.annotationsGroup.innerHTML = '';
     this.handlesGroup.innerHTML = '';
+    
+    // Update theme class on parent container
+    const container = document.getElementById('canvas-2d-view');
+    if (container) {
+      container.className = `canvas-scroll-wrap canvas-theme-${state.canvasTheme || 'charcoal'}`;
+    }
+    
+    // Hide/show annotations group based on state
+    if (this.annotationsGroup) {
+      this.annotationsGroup.style.display = state.showDims !== false ? 'inline' : 'none';
+    }
+    
+    // Update Grid Pattern Size and Visibility
+    const gridPat = this.svg.getElementById('grid-pattern');
+    const gridPatMajor = this.svg.getElementById('grid-pattern-major');
+    const bgRect = this.svg.querySelector('rect[fill="url(#grid-pattern-major)"]');
+    
+    const gridSz = state.gridSize !== undefined ? Number(state.gridSize) : 20;
+    
+    if (gridSz === 0) {
+      if (bgRect) bgRect.setAttribute('fill', 'none');
+    } else {
+      if (bgRect) bgRect.setAttribute('fill', 'url(#grid-pattern-major)');
+      if (gridPat) {
+        gridPat.setAttribute('width', gridSz);
+        gridPat.setAttribute('height', gridSz);
+        const path = gridPat.querySelector('path');
+        if (path) path.setAttribute('d', `M ${gridSz} 0 L 0 0 0 ${gridSz}`);
+      }
+      if (gridPatMajor) {
+        const majorSz = gridSz * 5;
+        gridPatMajor.setAttribute('width', majorSz);
+        gridPatMajor.setAttribute('height', majorSz);
+        const rect = gridPatMajor.querySelector('rect');
+        if (rect) {
+          rect.setAttribute('width', majorSz);
+          rect.setAttribute('height', majorSz);
+        }
+        const path = gridPatMajor.querySelector('path');
+        if (path) path.setAttribute('d', `M ${majorSz} 0 L 0 0 0 ${majorSz}`);
+      }
+    }
+    
+    // Apply zoom transform to viewport group
+    if (this.viewportGroup) {
+      const zoom = state.canvasZoom || 1.0;
+      this.viewportGroup.setAttribute('transform', `scale(${zoom})`);
+    }
     
     // Set rotation transform around center (300, 300)
     const rot = state.rotation || 0;
@@ -662,61 +711,72 @@ export class Editor {
       }
     };
     
-    const onMouseMove = (e) => {
-      if (!this.draggedHandle) return;
-      
-      const type = this.draggedHandle.getAttribute('data-type');
-      const params = this.getScaleParams(this.state);
-      
-      const currentScale = this.state.viewMode === 'die-simulation' ? 2.0 : params.scale;
-      const dx = (e.clientX - startX) / currentScale;
-      const dy = (e.clientY - startY) / currentScale;
-      
-      // Rotate dx, dy back by state.rotation to align with the local rotated coordinate system!
-      const rotRad = -((this.state.rotation || 0) * Math.PI) / 180;
-      const cosR = Math.cos(rotRad);
-      const sinR = Math.sin(rotRad);
-      const localDx = dx * cosR - dy * sinR;
-      const localDy = dx * sinR + dy * cosR;
-      
-      let updates = {};
-      
-      if (type.includes('width') || type === 'resize-both') {
-        // Dragging right changes width. Let's make it snap to 10
-        updates.width = Math.min(1500, Math.max(400, Math.round((initialWidth + localDx * 2) / 10) * 10));
-      }
-      
-      if (type.includes('both')) {
-        // Dragging top-right handle upwards decreases Y, increasing height
-        updates.height = Math.min(2200, Math.max(600, Math.round((initialHeight - localDy) / 10) * 10));
-      }
-      
-      if (type === 'resize-arch') {
-        updates.archHeight = Math.min(600, Math.max(100, Math.round((initialArchHeight - localDy) / 10) * 10));
-        // Keep arch height capped to half the window height
-        updates.archHeight = Math.min(updates.archHeight, this.state.height * 0.5);
-      }
-      
-      if (type === 'resize-left') {
-        updates.leftHeight = Math.min(2200, Math.max(400, Math.round((initialLeftHeight - localDy) / 10) * 10));
-      }
-      
-      if (type === 'resize-right') {
-        updates.rightHeight = Math.min(2200, Math.max(400, Math.round((initialRightHeight - localDy) / 10) * 10));
-      }
-      
-      if (type === 'resize-depth') {
-        updates.depth = Math.min(150, Math.max(40, Math.round((initialDepth + localDx * 2) / 2) * 2));
-      }
-      
-      if (type === 'resize-framewidth') {
-        updates.frameWidth = Math.min(120, Math.max(30, Math.round((initialFrameWidth + localDy * 2) / 2) * 2));
-      }
-      
-      if (Object.keys(updates).length > 0) {
-        this.onChange(updates);
-      }
-    };
+     const onMouseMove = (e) => {
+       if (!this.draggedHandle) return;
+       
+       const type = this.draggedHandle.getAttribute('data-type');
+       const params = this.getScaleParams(this.state);
+       
+       const zoom = this.state.canvasZoom || 1.0;
+       const currentScale = (this.state.viewMode === 'die-simulation' ? 2.0 : params.scale) * zoom;
+       const dx = (e.clientX - startX) / currentScale;
+       const dy = (e.clientY - startY) / currentScale;
+       
+       // Rotate dx, dy back by state.rotation to align with the local rotated coordinate system!
+       const rotRad = -((this.state.rotation || 0) * Math.PI) / 180;
+       const cosR = Math.cos(rotRad);
+       const sinR = Math.sin(rotRad);
+       const localDx = dx * cosR - dy * sinR;
+       const localDy = dx * sinR + dy * cosR;
+       
+       let updates = {};
+       
+       // Calculate grid snap size if enabled
+       const snapStep = (this.state.gridSnap && this.state.gridSize > 0) ? Number(this.state.gridSize) : 1;
+       
+       if (type.includes('width') || type === 'resize-both') {
+         const rawWidth = initialWidth + localDx * 2;
+         updates.width = Math.min(1500, Math.max(400, Math.round(rawWidth / snapStep) * snapStep));
+       }
+       
+       if (type.includes('both')) {
+         const rawHeight = initialHeight - localDy;
+         updates.height = Math.min(2200, Math.max(600, Math.round(rawHeight / snapStep) * snapStep));
+       }
+       
+       if (type === 'resize-arch') {
+         const rawArch = initialArchHeight - localDy;
+         updates.archHeight = Math.min(600, Math.max(100, Math.round(rawArch / snapStep) * snapStep));
+         updates.archHeight = Math.min(updates.archHeight, this.state.height * 0.5);
+       }
+       
+       if (type === 'resize-left') {
+         const rawLeft = initialLeftHeight - localDy;
+         updates.leftHeight = Math.min(2200, Math.max(400, Math.round(rawLeft / snapStep) * snapStep));
+       }
+       
+       if (type === 'resize-right') {
+         const rawRight = initialRightHeight - localDy;
+         updates.rightHeight = Math.min(2200, Math.max(400, Math.round(rawRight / snapStep) * snapStep));
+       }
+       
+       if (type === 'resize-depth') {
+         // Depth snaps to smaller intervals (e.g. 2mm) or grid density snap if enabled
+         const depthSnap = (this.state.gridSnap && this.state.gridSize > 0) ? Math.min(5, Number(this.state.gridSize)) : 2;
+         const rawDepth = initialDepth + localDx * 2;
+         updates.depth = Math.min(150, Math.max(40, Math.round(rawDepth / depthSnap) * depthSnap));
+       }
+       
+       if (type === 'resize-framewidth') {
+         const frameSnap = (this.state.gridSnap && this.state.gridSize > 0) ? Math.min(5, Number(this.state.gridSize)) : 2;
+         const rawFrame = initialFrameWidth + localDy * 2;
+         updates.frameWidth = Math.min(120, Math.max(30, Math.round(rawFrame / frameSnap) * frameSnap));
+       }
+       
+       if (Object.keys(updates).length > 0) {
+         this.onChange(updates);
+       }
+     };
     
     const onMouseUp = () => {
       this.draggedHandle = null;
