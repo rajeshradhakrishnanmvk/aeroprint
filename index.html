@@ -331,6 +331,92 @@
                   <div class="spinner"></div>
                   <p>Generating 3D Extrusion Solid...</p>
                 </div>
+
+                <!-- Assembly Tree Sidebar -->
+                <div id="cad-assembly-panel" style="position: absolute; top: 12px; left: 12px; width: 185px; bottom: 12px; z-index: 10; display: flex; flex-direction: column; padding: 12px; color: white; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px;">
+                  <div style="font-size: 0.85rem; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
+                    <span>Assembly Tree</span>
+                    <i data-lucide="git-merge" style="width: 14px; height: 14px; color: var(--color-accent);"></i>
+                  </div>
+                  <div style="flex: 1; overflow-y: auto; font-size: 0.75rem; display: flex; flex-direction: column; gap: 8px;" id="cad-assembly-list">
+                    <label style="display: flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer;">
+                      <input type="checkbox" id="cad-toggle-all" checked style="accent-color: var(--color-accent);">
+                      <span>Models (Assembly)</span>
+                    </label>
+                    <div style="margin-left: 14px; display: flex; flex-direction: column; gap: 6px;">
+                      <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                        <input type="checkbox" class="cad-component-toggle" data-type="frame" checked style="accent-color: var(--color-accent);">
+                        <span>Frame Profiles</span>
+                      </label>
+                      <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                        <input type="checkbox" class="cad-component-toggle" data-type="steel" checked style="accent-color: var(--color-accent);">
+                        <span>Steel Cores</span>
+                      </label>
+                      <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                        <input type="checkbox" class="cad-component-toggle" data-type="glass" checked style="accent-color: var(--color-accent);">
+                        <span>Glass Panels</span>
+                      </label>
+                      <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                        <input type="checkbox" class="cad-component-toggle" data-type="divider" checked style="accent-color: var(--color-accent);">
+                        <span>Mullions</span>
+                      </label>
+                      <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                        <input type="checkbox" class="cad-component-toggle" data-type="hardware" checked style="accent-color: var(--color-accent);">
+                        <span>Hardware</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+                
+                <!-- Top CAD Action Toolbar -->
+                <div id="cad-top-bar" style="position: absolute; top: 12px; left: 209px; right: 12px; height: 42px; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; z-index: 10; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; color: white;">
+                  <div style="font-size: 0.8rem; font-weight: 700; display: flex; align-items: center; gap: 6px;">
+                    <i data-lucide="package" style="width: 16px; height: 16px; color: var(--color-accent);"></i>
+                    <span id="cad-model-name">Window Assembly</span>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <!-- Section View Toggle -->
+                    <button id="btn-cad-section" class="canvas-btn-mini" title="Toggle Section View" style="padding: 5px 10px; font-size: 0.75rem; display: flex; align-items: center; gap: 5px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 4px; color: white; cursor: pointer; transition: 0.2s;">
+                      <i data-lucide="scissors" style="width: 13px; height: 13px;"></i>
+                      <span>Section View</span>
+                    </button>
+                    <!-- Explode View Toggle -->
+                    <button id="btn-cad-explode" class="canvas-btn-mini" title="Explode Assembly" style="padding: 5px 10px; font-size: 0.75rem; display: flex; align-items: center; gap: 5px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 4px; color: white; cursor: pointer; transition: 0.2s;">
+                      <i data-lucide="columns" style="width: 13px; height: 13px;"></i>
+                      <span>Explode</span>
+                    </button>
+                    <!-- Measure Tool Toggle -->
+                    <button id="btn-cad-measure" class="canvas-btn-mini" title="Toggle Measurements" style="padding: 5px 10px; font-size: 0.75rem; display: flex; align-items: center; gap: 5px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 4px; color: white; cursor: pointer; transition: 0.2s;">
+                      <i data-lucide="ruler" style="width: 13px; height: 13px;"></i>
+                      <span>Measure</span>
+                    </button>
+                  </div>
+                </div>
+                
+                <!-- Bottom Right View Preset Selector -->
+                <div style="position: absolute; bottom: 12px; right: 12px; z-index: 10; display: flex; flex-direction: column; gap: 8px;">
+                  <div style="background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; width: 110px;">
+                    <div style="font-size: 0.65rem; font-weight: 700; text-align: center; color: var(--text-muted); border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 4px;">VIEWS</div>
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px;">
+                      <button class="view-preset-btn" data-view="iso" style="padding: 4px 6px; font-size: 0.7rem; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 4px; color: white; cursor: pointer; transition: 0.2s;">ISO</button>
+                      <button class="view-preset-btn" data-view="front" style="padding: 4px 6px; font-size: 0.7rem; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 4px; color: white; cursor: pointer; transition: 0.2s;">Front</button>
+                      <button class="view-preset-btn" data-view="top" style="padding: 4px 6px; font-size: 0.7rem; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 4px; color: white; cursor: pointer; transition: 0.2s;">Top</button>
+                      <button class="view-preset-btn" data-view="side" style="padding: 4px 6px; font-size: 0.7rem; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 4px; color: white; cursor: pointer; transition: 0.2s;">Side</button>
+                    </div>
+                    <button id="btn-cad-reset" style="padding: 5px; font-size: 0.7rem; background: var(--color-accent); border: none; border-radius: 4px; color: white; cursor: pointer; margin-top: 4px; font-weight: 600; transition: 0.2s;">Reset View</button>
+                  </div>
+                </div>
+
+                <!-- CAD Measurements overlay info -->
+                <div id="cad-measure-info" style="position: absolute; bottom: 12px; left: 209px; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; padding: 12px; color: white; font-size: 0.75rem; z-index: 10; display: none; width: 240px;">
+                  <div style="font-weight: 700; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+                    <i data-lucide="info" style="width: 14px; height: 14px; color: var(--color-accent);"></i>
+                    <span>Assembly Details</span>
+                  </div>
+                  <div id="cad-measure-details" style="display: flex; flex-direction: column; gap: 5px; line-height: 1.4;">
+                    <!-- Filled dynamically -->
+                  </div>
+                </div>
               </div>
 
               <!-- Floating Guided Tour Wizard Overlay -->

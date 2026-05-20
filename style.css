@@ -1878,6 +1878,39 @@ input:checked + .slider-round:before {
   stroke: #ffffff;
 }
 
+/* 3D CAD Assembly Viewer Styles */
+.canvas-btn-mini:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+}
 
+.canvas-btn-mini.active {
+  background: var(--color-accent) !important;
+  border-color: var(--color-accent) !important;
+  box-shadow: 0 0 10px var(--color-accent-glow);
+}
 
+.view-preset-btn:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
 
+.view-preset-btn.active {
+  background: var(--color-accent) !important;
+  border-color: var(--color-accent) !important;
+}
+
+/* Custom Scrollbar for CAD sidebar */
+#cad-assembly-list::-webkit-scrollbar {
+  width: 4px;
+}
+#cad-assembly-list::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.02);
+}
+#cad-assembly-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 2px;
+}
+#cad-assembly-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}

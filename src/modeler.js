@@ -16,6 +16,12 @@ export class Modeler {
     this.materials = {};
     this.isWireframe = false;
     
+    // CAD Assembly State
+    this.currentExplodeFactor = 0.0;
+    this.cameraTargetPosition = null;
+    this.controlsTargetPosition = null;
+    this.isSectionView = false;
+    
     this.initThree();
     this.createMaterials();
     this.setupLights();
@@ -40,6 +46,7 @@ export class Modeler {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
+    this.renderer.localClippingEnabled = true; // Enable local clipping for Section Cuts
     
     this.container.appendChild(this.renderer.domElement);
     
@@ -53,6 +60,7 @@ export class Modeler {
     
     // Model Group
     this.modelGroup = new THREE.Group();
+    this.modelGroup.name = 'mainModelGroup';
     this.scene.add(this.modelGroup);
     
     // Floor Grid/Bed Helper (design studio floor)
@@ -224,7 +232,68 @@ export class Modeler {
     });
   }
 
+  registerMesh(mesh, type, basePos, explodeVec) {
+    mesh.position.copy(basePos);
+    mesh.userData = {
+      type: type,
+      basePosition: basePos.clone(),
+      explodeVector: explodeVec.clone()
+    };
+    
+    // Check if this is the main interactive model group
+    const isMainGroup = (this.modelGroup && this.modelGroup.name === 'mainModelGroup');
+    if (isMainGroup) {
+      if (this.state && this.state.visibleComponents) {
+        mesh.visible = this.state.visibleComponents[type] !== false;
+      } else {
+        mesh.visible = true;
+      }
+      
+      const factor = this.currentExplodeFactor || 0;
+      mesh.position.addScaledVector(explodeVec, factor);
+    } else {
+      // Simulator/slicing preview: always visible, no explode offsets
+      mesh.visible = true;
+    }
+  }
+
+  toggleSectionView(enabled) {
+    this.isSectionView = enabled;
+    const plane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0); // Vertical middle cut
+    
+    Object.values(this.materials).forEach(mat => {
+      mat.clippingPlanes = enabled ? [plane] : null;
+      mat.clipShadows = true;
+    });
+  }
+
+  setCameraView(viewName, height) {
+    const h = height || 500;
+    this.cameraTargetPosition = new THREE.Vector3();
+    this.controlsTargetPosition = new THREE.Vector3(0, h / 2, 0);
+
+    switch (viewName) {
+      case 'iso':
+        this.cameraTargetPosition.set(1000, h * 1.5, 1200);
+        break;
+      case 'front':
+        this.cameraTargetPosition.set(0, h / 2, 1400);
+        break;
+      case 'top':
+        this.cameraTargetPosition.set(0, 1600, 0.01); // Small offset prevents gimbal lock flip
+        break;
+      case 'side':
+        this.cameraTargetPosition.set(1400, h / 2, 0);
+        break;
+      default:
+        this.cameraTargetPosition.set(0, h, 1500);
+        break;
+    }
+  }
+
   update3D(state) {
+    this.state = state;
+    
     // Clear previous model elements
     this.modelGroup.traverse(child => {
       if (child.isMesh && child.geometry) {
@@ -242,6 +311,9 @@ export class Modeler {
     
     // Apply global wireframe state to materials
     Object.values(this.materials).forEach(m => m.wireframe = this.isWireframe);
+    
+    // Maintain Section View local clipping on new updates
+    this.toggleSectionView(!!this.isSectionView);
     
     if (this.controls) {
       this.controls.autoRotate = !!state.autoRotate;
@@ -361,6 +433,7 @@ export class Modeler {
     const mesh = new THREE.Mesh(geometry, matFrame);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    this.registerMesh(mesh, 'frame', new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 60, 0));
     this.modelGroup.add(mesh);
     
     // Add steel reinforcement inside the center chamber (metal texture)
@@ -369,8 +442,8 @@ export class Modeler {
     if (steelW > 2 && steelH > 2) {
       const steelGeom = new THREE.BoxGeometry(steelW, steelH, 596);
       const steelMesh = new THREE.Mesh(steelGeom, this.materials['metal-light']);
-      steelMesh.position.set((cX1 + cX2) / 2, 0, 0);
       steelMesh.castShadow = true;
+      this.registerMesh(steelMesh, 'steel', new THREE.Vector3((cX1 + cX2) / 2, 0, 0), new THREE.Vector3(0, 0, -250));
       this.modelGroup.add(steelMesh);
     }
 
@@ -381,7 +454,7 @@ export class Modeler {
       const glassGeom = new THREE.BoxGeometry(glassW, glassH, 600);
       const glassMesh = new THREE.Mesh(glassGeom, this.materials['glass-clear']);
       // Glass is positioned in the pocket centered on (dx - gw/2, gh - dy + glassH/2, 0)
-      glassMesh.position.set(dx - gw/2, gh - dy + glassH/2, 0);
+      this.registerMesh(glassMesh, 'glass', new THREE.Vector3(dx - gw/2, gh - dy + glassH/2, 0), new THREE.Vector3(120, 0, 0));
       this.modelGroup.add(glassMesh);
     }
   }
@@ -393,42 +466,72 @@ export class Modeler {
     const d = state.depth;
     const f = state.frameWidth;
     
-    // We create the 4 borders of the outer frame
-    // Left & Right posts
+    // 1. Frame Profiles
+    // Left jamb
     const jL = new THREE.Mesh(new THREE.BoxGeometry(f, h, d), matFrame);
-    jL.position.set(-w/2 + f/2, h/2, 0);
     jL.castShadow = true;
     jL.receiveShadow = true;
+    this.registerMesh(jL, 'frame', new THREE.Vector3(-w/2 + f/2, h/2, 0), new THREE.Vector3(-80, 0, 0));
+    this.modelGroup.add(jL);
     
+    // Right jamb
     const jR = new THREE.Mesh(new THREE.BoxGeometry(f, h, d), matFrame);
-    jR.position.set(w/2 - f/2, h/2, 0);
     jR.castShadow = true;
     jR.receiveShadow = true;
+    this.registerMesh(jR, 'frame', new THREE.Vector3(w/2 - f/2, h/2, 0), new THREE.Vector3(80, 0, 0));
+    this.modelGroup.add(jR);
     
-    // Top & Bottom headers
+    // Bottom sill
     const jB = new THREE.Mesh(new THREE.BoxGeometry(w - f*2, f, d), matFrame);
-    jB.position.set(0, f/2, 0);
     jB.castShadow = true;
     jB.receiveShadow = true;
+    this.registerMesh(jB, 'frame', new THREE.Vector3(0, f/2, 0), new THREE.Vector3(0, -80, 0));
+    this.modelGroup.add(jB);
     
+    // Top rail
     const jT = new THREE.Mesh(new THREE.BoxGeometry(w - f*2, f, d), matFrame);
-    jT.position.set(0, h - f/2, 0);
     jT.castShadow = true;
     jT.receiveShadow = true;
+    this.registerMesh(jT, 'frame', new THREE.Vector3(0, h - f/2, 0), new THREE.Vector3(0, 80, 0));
+    this.modelGroup.add(jT);
     
-    this.modelGroup.add(jL, jR, jB, jT);
+    // 2. Steel Reinforcements
+    const steelW = f - 10;
+    const steelH = f - 10;
+    const steelD = d - 10;
+    if (steelW > 4 && steelD > 4) {
+      // Left Steel
+      const sL = new THREE.Mesh(new THREE.BoxGeometry(steelW, h - 20, steelD), this.materials['metal-light']);
+      this.registerMesh(sL, 'steel', new THREE.Vector3(-w/2 + f/2, h/2, 0), new THREE.Vector3(-140, 0, 0));
+      this.modelGroup.add(sL);
+      
+      // Right Steel
+      const sR = new THREE.Mesh(new THREE.BoxGeometry(steelW, h - 20, steelD), this.materials['metal-light']);
+      this.registerMesh(sR, 'steel', new THREE.Vector3(w/2 - f/2, h/2, 0), new THREE.Vector3(140, 0, 0));
+      this.modelGroup.add(sR);
+      
+      // Bottom Steel
+      const sB = new THREE.Mesh(new THREE.BoxGeometry(w - f*2 - 20, steelH, steelD), this.materials['metal-light']);
+      this.registerMesh(sB, 'steel', new THREE.Vector3(0, f/2, 0), new THREE.Vector3(0, -140, 0));
+      this.modelGroup.add(sB);
+      
+      // Top Steel
+      const sT = new THREE.Mesh(new THREE.BoxGeometry(w - f*2 - 20, steelH, steelD), this.materials['metal-light']);
+      this.registerMesh(sT, 'steel', new THREE.Vector3(0, h - f/2, 0), new THREE.Vector3(0, 140, 0));
+      this.modelGroup.add(sT);
+    }
     
-    // Glass Panes
+    // 3. Glass Panels
     if (state.glassType !== 'glass-none') {
       const glassW = w - f * 2;
       const glassH = h - f * 2;
       const glassD = 8; // 8mm glass
       const glass = new THREE.Mesh(new THREE.BoxGeometry(glassW, glassH, glassD), matGlass);
-      glass.position.set(0, h/2, 0);
+      this.registerMesh(glass, 'glass', new THREE.Vector3(0, h/2, 0), new THREE.Vector3(0, 0, 120));
       this.modelGroup.add(glass);
     }
     
-    // Mullions Grid
+    // 4. Mullions (Dividers)
     const mullW = state.mullionWidth;
     const innerW = w - f * 2;
     const innerH = h - f * 2;
@@ -437,8 +540,8 @@ export class Modeler {
     for (let c = 1; c < state.cols; c++) {
       const x = -innerW/2 + (innerW * c) / state.cols;
       const mull = new THREE.Mesh(new THREE.BoxGeometry(mullW, innerH, d * 0.9), matFrame);
-      mull.position.set(x, h/2, 0);
       mull.castShadow = true;
+      this.registerMesh(mull, 'divider', new THREE.Vector3(x, h/2, 0), new THREE.Vector3(x * 0.2, 0, -80));
       this.modelGroup.add(mull);
     }
     
@@ -446,8 +549,8 @@ export class Modeler {
     for (let r = 1; r < state.rows; r++) {
       const y = f + (innerH * r) / state.rows;
       const mull = new THREE.Mesh(new THREE.BoxGeometry(innerW, mullW, d * 0.9), matFrame);
-      mull.position.set(0, y, 0);
       mull.castShadow = true;
+      this.registerMesh(mull, 'divider', new THREE.Vector3(0, y, 0), new THREE.Vector3(0, (y - h/2) * 0.2, -80));
       this.modelGroup.add(mull);
     }
   }
@@ -462,10 +565,9 @@ export class Modeler {
     const baseH = h - archH;
     
     // Math of circular arch peak
-    // Let's create an Extruded shape for the entire arched outer frame, subtract an inner glass hole, and extrude!
     const shape = new THREE.Shape();
     
-    // Coordinates around center (X = 0, Y = 0 is bottom center)
+    // Coordinates around center
     const xL = -w/2;
     const xR = w/2;
     const yB = 0;
@@ -477,8 +579,6 @@ export class Modeler {
     shape.moveTo(xL, yB);
     shape.lineTo(xR, yB);
     shape.lineTo(xR, yAS);
-    // Draw arc to peak and top left
-    // arc(centerX, centerY, radius, startAngle, endAngle, clockwise)
     const startAngle = Math.asin(w / (2 * R));
     shape.absarc(0, centerY, R, startAngle, Math.PI - startAngle, false);
     shape.lineTo(xL, yB);
@@ -516,12 +616,12 @@ export class Modeler {
     };
     
     const frameMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, extrudeSettings), matFrame);
-    frameMesh.position.z = -d/2; // center depth
     frameMesh.castShadow = true;
     frameMesh.receiveShadow = true;
+    this.registerMesh(frameMesh, 'frame', new THREE.Vector3(0, 0, -d/2), new THREE.Vector3(0, 0, 0));
     this.modelGroup.add(frameMesh);
     
-    // Glass geometry (extruding the inner hole shape slightly)
+    // Glass geometry
     if (state.glassType !== 'glass-none') {
       const glassShape = new THREE.Shape();
       glassShape.moveTo(hxL, hyB);
@@ -532,7 +632,7 @@ export class Modeler {
       
       const glassExtSettings = { depth: 6, bevelEnabled: false };
       const glassMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(glassShape, glassExtSettings), matGlass);
-      glassMesh.position.z = -3; // center glass depth
+      this.registerMesh(glassMesh, 'glass', new THREE.Vector3(0, 0, -3), new THREE.Vector3(0, 0, 100));
       this.modelGroup.add(glassMesh);
     }
     
@@ -545,8 +645,8 @@ export class Modeler {
       for (let c = 1; c < state.cols; c++) {
         const x = -innerW/2 + (innerW * c) / state.cols;
         const mull = new THREE.Mesh(new THREE.BoxGeometry(mullW, innerH, d * 0.8), matFrame);
-        mull.position.set(x, f + innerH/2, 0);
         mull.castShadow = true;
+        this.registerMesh(mull, 'divider', new THREE.Vector3(x, f + innerH/2, 0), new THREE.Vector3(x * 0.2, 0, -80));
         this.modelGroup.add(mull);
       }
       
@@ -554,8 +654,8 @@ export class Modeler {
       for (let r = 1; r < state.rows; r++) {
         const y = f + (innerH * r) / state.rows;
         const mull = new THREE.Mesh(new THREE.BoxGeometry(innerW, mullW, d * 0.8), matFrame);
-        mull.position.set(0, y, 0);
         mull.castShadow = true;
+        this.registerMesh(mull, 'divider', new THREE.Vector3(0, y, 0), new THREE.Vector3(0, (y - h/2) * 0.2, -80));
         this.modelGroup.add(mull);
       }
     }
@@ -580,10 +680,13 @@ export class Modeler {
         spokeGeom.rotateX(Math.PI/2);
         
         const spokeMesh = new THREE.Mesh(spokeGeom, matFrame);
-        spokeMesh.position.copy(startPoint).add(endPoint).multiplyScalar(0.5); // mid point
         spokeMesh.scale.set(1, 1, d / mullW);
         spokeMesh.lookAt(endPoint);
         spokeMesh.castShadow = true;
+        
+        // Calculate dynamic position and register it
+        const pos = startPoint.clone().add(endPoint).multiplyScalar(0.5);
+        this.registerMesh(spokeMesh, 'divider', pos, new THREE.Vector3(xOuter * 0.15, (yClamped - centerY) * 0.15, -80));
         this.modelGroup.add(spokeMesh);
       }
     }
@@ -611,7 +714,6 @@ export class Modeler {
     shape.lineTo(xL, yB);
     
     // Inner glass hole path
-    // Simple inset coordinate calculation
     const hole = new THREE.Path();
     const hxL = xL + f;
     const hxR = xR - f;
@@ -640,9 +742,9 @@ export class Modeler {
     };
     
     const frameMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, extrudeSettings), matFrame);
-    frameMesh.position.z = -d/2;
     frameMesh.castShadow = true;
     frameMesh.receiveShadow = true;
+    this.registerMesh(frameMesh, 'frame', new THREE.Vector3(0, 0, -d/2), new THREE.Vector3(0, 0, 0));
     this.modelGroup.add(frameMesh);
     
     // Glass
@@ -656,7 +758,7 @@ export class Modeler {
       
       const glassExtSettings = { depth: 6, bevelEnabled: false };
       const glassMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(glassShape, glassExtSettings), matGlass);
-      glassMesh.position.z = -3;
+      this.registerMesh(glassMesh, 'glass', new THREE.Vector3(0, 0, -3), new THREE.Vector3(0, 0, 100));
       this.modelGroup.add(glassMesh);
     }
     
@@ -668,24 +770,22 @@ export class Modeler {
     // Vertical mullions (clipped to top sloped height at coordinate X)
     for (let c = 1; c < state.cols; c++) {
       const px = -innerW/2 + (innerW * c) / state.cols;
-      // Get frame relative X coordinate
       const rx = px + w/2;
       const topY = hL + slope * rx - f;
       
       const mullH = topY - f;
       const mull = new THREE.Mesh(new THREE.BoxGeometry(mullW, mullH, d * 0.8), matFrame);
-      mull.position.set(px, f + mullH/2, 0);
       mull.castShadow = true;
+      this.registerMesh(mull, 'divider', new THREE.Vector3(px, f + mullH/2, 0), new THREE.Vector3(px * 0.2, 0, -80));
       this.modelGroup.add(mull);
     }
     
     // Horizontal mullions
     for (let r = 1; r < state.rows; r++) {
-      // Draw grid divisions in the rectangular portion
       const y = f + (minInnerH * r) / state.rows;
       const mull = new THREE.Mesh(new THREE.BoxGeometry(innerW, mullW, d * 0.8), matFrame);
-      mull.position.set(0, y, 0);
       mull.castShadow = true;
+      this.registerMesh(mull, 'divider', new THREE.Vector3(0, y, 0), new THREE.Vector3(0, (y - h/2) * 0.2, -80));
       this.modelGroup.add(mull);
     }
   }
@@ -697,41 +797,39 @@ export class Modeler {
     const d = state.depth;
     const f = state.frameWidth;
     
-    // 1. Outer Frame (three posts: top, left, right, no bottom floor plate usually, but we draw a thin threshold)
+    // 1. Outer Frame (three posts: top, left, right)
     const postL = new THREE.Mesh(new THREE.BoxGeometry(f, h, d), matFrame);
-    postL.position.set(-w/2 + f/2, h/2, 0);
     postL.castShadow = true;
+    this.registerMesh(postL, 'frame', new THREE.Vector3(-w/2 + f/2, h/2, 0), new THREE.Vector3(-85, 0, 0));
+    this.modelGroup.add(postL);
     
     const postR = new THREE.Mesh(new THREE.BoxGeometry(f, h, d), matFrame);
-    postR.position.set(w/2 - f/2, h/2, 0);
     postR.castShadow = true;
+    this.registerMesh(postR, 'frame', new THREE.Vector3(w/2 - f/2, h/2, 0), new THREE.Vector3(85, 0, 0));
+    this.modelGroup.add(postR);
     
     const postT = new THREE.Mesh(new THREE.BoxGeometry(w - f*2, f, d), matFrame);
-    postT.position.set(0, h - f/2, 0);
     postT.castShadow = true;
-    
-    this.modelGroup.add(postL, postR, postT);
+    this.registerMesh(postT, 'frame', new THREE.Vector3(0, h - f/2, 0), new THREE.Vector3(0, 85, 0));
+    this.modelGroup.add(postT);
     
     // 2. Door Leaf (a flat slab inset into the frame)
     const doorGap = 4;
     const leafW = w - f * 2 - doorGap * 2;
     const leafH = h - f - doorGap;
-    const leafD = d * 0.65; // door leaf is thinner than the casing
-    
-    const leafGroup = new THREE.Group();
-    leafGroup.position.set(0, leafH/2, 0);
+    const leafD = d * 0.65;
     
     const leafBase = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, leafD), matFrame);
     leafBase.castShadow = true;
     leafBase.receiveShadow = true;
-    leafGroup.add(leafBase);
+    this.registerMesh(leafBase, 'sash', new THREE.Vector3(0, leafH/2, 0), new THREE.Vector3(0, 0, -60));
+    this.modelGroup.add(leafBase);
     
     // 3. Panels detailing
     const pCols = state.cols;
     const pRows = state.rows;
-    const pBorder = 30; // margins
-    const pGap = 20; // gap
-    const pInsetD = 10; // panel bevel depth
+    const pBorder = 30;
+    const pGap = 20;
     
     const availW = leafW - pBorder * 2 - pGap * (pCols - 1);
     const availH = leafH - pBorder * 2 - pGap * (pRows - 1);
@@ -743,43 +841,41 @@ export class Modeler {
       for (let r = 0; r < pRows; r++) {
         const px = -leafW/2 + pBorder + c * (pW + pGap) + pW/2;
         const py = -leafH/2 + pBorder + r * (pH + pGap) + pH/2;
+        const globalY = leafH/2 + py;
         
         if (state.glassType !== 'glass-none' && r === pRows - 1) {
           // Glass panel at the top
           const glassPane = new THREE.Mesh(new THREE.BoxGeometry(pW, pH, 8), matGlass);
-          glassPane.position.set(px, py, 0);
-          leafGroup.add(glassPane);
+          this.registerMesh(glassPane, 'glass', new THREE.Vector3(px, globalY, 0), new THREE.Vector3(0, 0, -90));
+          this.modelGroup.add(glassPane);
         } else {
-          // Beveled wooden panels (on front and back side)
-          // Front panel insert
+          // Front panel insert (wooden slab detail)
           const panelF = new THREE.Mesh(new THREE.BoxGeometry(pW - 6, pH - 6, leafD + 4), matFrame);
-          panelF.position.set(px, py, 0);
           panelF.scale.set(0.95, 0.95, 0.5);
           panelF.castShadow = true;
-          leafGroup.add(panelF);
+          this.registerMesh(panelF, 'sash', new THREE.Vector3(px, globalY, 0), new THREE.Vector3(0, 0, -80));
+          this.modelGroup.add(panelF);
         }
       }
     }
     
     // 4. Door Handle Hardware
     const handleX = leafW/2 - 25;
-    const handleY = 0; // relative to leaf center
+    const handleY = leafH/2; // centering globally relative to ground
     
     const plate = new THREE.Mesh(new THREE.BoxGeometry(20, 120, 4), matHardware);
-    plate.position.set(handleX, handleY, leafD/2 + 2);
-    leafGroup.add(plate);
+    this.registerMesh(plate, 'hardware', new THREE.Vector3(handleX, handleY, leafD/2 + 2), new THREE.Vector3(0, 0, 100));
+    this.modelGroup.add(plate);
     
     const lever = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 6, 8), matHardware);
     lever.rotateX(Math.PI/2);
-    lever.position.set(handleX, handleY + 20, leafD/2 + 7);
-    leafGroup.add(lever);
+    this.registerMesh(lever, 'hardware', new THREE.Vector3(handleX, handleY + 20, leafD/2 + 7), new THREE.Vector3(0, 0, 105));
+    this.modelGroup.add(lever);
     
     const handleArm = new THREE.Mesh(new THREE.BoxGeometry(10, 50, 6), matHardware);
-    handleArm.position.set(handleX - 18, handleY + 20, leafD/2 + 10);
     handleArm.rotateZ(Math.PI/2);
-    leafGroup.add(handleArm);
-    
-    this.modelGroup.add(leafGroup);
+    this.registerMesh(handleArm, 'hardware', new THREE.Vector3(handleX - 18, handleY + 20, leafD/2 + 10), new THREE.Vector3(0, 0, 110));
+    this.modelGroup.add(handleArm);
   }
 
   // BUILD 3D SLIDING PATIO DOOR
@@ -791,22 +887,24 @@ export class Modeler {
     
     // Casing Frame
     const jL = new THREE.Mesh(new THREE.BoxGeometry(f, h, d), matFrame);
-    jL.position.set(-w/2 + f/2, h/2, 0);
     jL.castShadow = true;
+    this.registerMesh(jL, 'frame', new THREE.Vector3(-w/2 + f/2, h/2, 0), new THREE.Vector3(-85, 0, 0));
+    this.modelGroup.add(jL);
     
     const jR = new THREE.Mesh(new THREE.BoxGeometry(f, h, d), matFrame);
-    jR.position.set(w/2 - f/2, h/2, 0);
     jR.castShadow = true;
+    this.registerMesh(jR, 'frame', new THREE.Vector3(w/2 - f/2, h/2, 0), new THREE.Vector3(85, 0, 0));
+    this.modelGroup.add(jR);
     
     const jB = new THREE.Mesh(new THREE.BoxGeometry(w - f*2, f, d), matFrame);
-    jB.position.set(0, f/2, 0);
     jB.receiveShadow = true;
+    this.registerMesh(jB, 'frame', new THREE.Vector3(0, f/2, 0), new THREE.Vector3(0, -85, 0));
+    this.modelGroup.add(jB);
     
     const jT = new THREE.Mesh(new THREE.BoxGeometry(w - f*2, f, d), matFrame);
-    jT.position.set(0, h - f/2, 0);
     jT.castShadow = true;
-    
-    this.modelGroup.add(jL, jR, jB, jT);
+    this.registerMesh(jT, 'frame', new THREE.Vector3(0, h - f/2, 0), new THREE.Vector3(0, 85, 0));
+    this.modelGroup.add(jT);
     
     // Two large frames (panels)
     const panelW = (w - f * 2) / 2 + 15;
@@ -814,38 +912,39 @@ export class Modeler {
     const panelD = d * 0.45;
     
     // Left panel (placed in rear track)
-    const pL = new THREE.Group();
-    pL.position.set(-w/2 + f + panelW/2 - 10, h/2, -d * 0.2);
+    const leftPanelPos = new THREE.Vector3(-w/2 + f + panelW/2 - 10, h/2, -d * 0.2);
     
     const pLFrame = new THREE.Mesh(new THREE.BoxGeometry(panelW, panelH, panelD), matFrame);
     pLFrame.castShadow = true;
-    pL.add(pLFrame);
+    this.registerMesh(pLFrame, 'sash', leftPanelPos, new THREE.Vector3(-60, 0, -30));
+    this.modelGroup.add(pLFrame);
     
     if (state.glassType !== 'glass-none') {
       const glass = new THREE.Mesh(new THREE.BoxGeometry(panelW - f*2, panelH - f*2, 6), matGlass);
-      pL.add(glass);
+      this.registerMesh(glass, 'glass', leftPanelPos, new THREE.Vector3(-60, 0, -70));
+      this.modelGroup.add(glass);
     }
     
     // Right panel (placed in front track, overlapping slightly)
-    const pR = new THREE.Group();
-    pR.position.set(w/2 - f - panelW/2 + 10, h/2, d * 0.2);
+    const rightPanelPos = new THREE.Vector3(w/2 - f - panelW/2 + 10, h/2, d * 0.2);
     
     const pRFrame = new THREE.Mesh(new THREE.BoxGeometry(panelW, panelH, panelD), matFrame);
     pRFrame.castShadow = true;
-    pR.add(pRFrame);
+    this.registerMesh(pRFrame, 'sash', rightPanelPos, new THREE.Vector3(60, 0, 30));
+    this.modelGroup.add(pRFrame);
     
     if (state.glassType !== 'glass-none') {
       const glass = new THREE.Mesh(new THREE.BoxGeometry(panelW - f*2, panelH - f*2, 6), matGlass);
-      pR.add(glass);
+      this.registerMesh(glass, 'glass', rightPanelPos, new THREE.Vector3(60, 0, 70));
+      this.modelGroup.add(glass);
     }
     
     // Add modern handle on right sliding panel
     const handle = new THREE.Mesh(new THREE.BoxGeometry(10, 180, 14), matHardware);
-    handle.position.set(-panelW/2 + 25, 0, panelD/2 + 7);
     handle.castShadow = true;
-    pR.add(handle);
-    
-    this.modelGroup.add(pL, pR);
+    const handlePos = new THREE.Vector3(w/2 - f - panelW/2 + 10 - panelW/2 + 25, h/2, d * 0.2 + panelD/2 + 7);
+    this.registerMesh(handle, 'hardware', handlePos, new THREE.Vector3(60, 0, 110));
+    this.modelGroup.add(handle);
   }
 
   buildSolidMeshFlat(group, state, color) {
@@ -889,6 +988,37 @@ export class Modeler {
   // Animation ticks
   animate() {
     requestAnimationFrame(this.animate.bind(this));
+    
+    // Smooth camera flying transitions
+    if (this.cameraTargetPosition) {
+      this.camera.position.lerp(this.cameraTargetPosition, 0.08);
+      if (this.camera.position.distanceTo(this.cameraTargetPosition) < 0.5) {
+        this.cameraTargetPosition = null;
+      }
+    }
+    if (this.controlsTargetPosition) {
+      this.controls.target.lerp(this.controlsTargetPosition, 0.08);
+      if (this.controls.target.distanceTo(this.controlsTargetPosition) < 0.2) {
+        this.controlsTargetPosition = null;
+      }
+    }
+    
+    // Smooth explode transition
+    const targetExplode = (this.state && typeof this.state.explodeFactor === 'number') ? this.state.explodeFactor : 0.0;
+    const diff = targetExplode - this.currentExplodeFactor;
+    if (Math.abs(diff) > 0.001) {
+      this.currentExplodeFactor += diff * 0.1;
+      
+      // Update all meshes registered with explode positions
+      const isMainGroup = (this.modelGroup && this.modelGroup.name === 'mainModelGroup');
+      if (isMainGroup) {
+        this.modelGroup.traverse(child => {
+          if (child.isMesh && child.userData && child.userData.explodeVector) {
+            child.position.copy(child.userData.basePosition).addScaledVector(child.userData.explodeVector, this.currentExplodeFactor);
+          }
+        });
+      }
+    }
     
     if (this.controls) {
       this.controls.update();

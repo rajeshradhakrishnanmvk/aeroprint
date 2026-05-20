@@ -40,7 +40,8 @@ const state = {
   gridSize: 20,
   gridSnap: true,
   canvasZoom: 1.0,
-  showDims: true
+  showDims: true,
+  explodeFactor: 0.0
 };
 
 // Coordinator class
@@ -90,6 +91,9 @@ class App {
     
     // Bind Canvas settings and BOM
     this.setupCanvasCustomizerAndBOM();
+    
+    // Bind 3D CAD Assembly controls
+    this.setup3DCADAssemblyControls();
     
     // Sync initial template to canvas archetype select
     const canvasSelect = document.getElementById('canvas-archetype-select');
@@ -505,6 +509,228 @@ class App {
     if (btnExportJSON) btnExportJSON.addEventListener('click', () => this.downloadBOMJSON());
   }
 
+  // --- 3D CAD ASSEMBLY CONTROLS ---
+  setup3DCADAssemblyControls() {
+    // 1. Hook up View Presets
+    const presetBtns = document.querySelectorAll('.view-preset-btn');
+    presetBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        presetBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const view = btn.getAttribute('data-view');
+        this.modeler.setCameraView(view, state.height);
+      });
+    });
+
+    // 2. Section Cut View
+    const btnSection = document.getElementById('btn-cad-section');
+    if (btnSection) {
+      btnSection.addEventListener('click', () => {
+        const isActive = btnSection.classList.toggle('active');
+        this.modeler.toggleSectionView(isActive);
+      });
+    }
+
+    // 3. Explode View slider and toggle button
+    const btnExplode = document.getElementById('btn-cad-explode');
+    const explodeSliderContainer = document.getElementById('explode-slider-container');
+    const explodeSlider = document.getElementById('cad-explode-slider');
+    
+    if (btnExplode && explodeSliderContainer) {
+      btnExplode.addEventListener('click', () => {
+        const isActive = btnExplode.classList.toggle('active');
+        explodeSliderContainer.style.display = isActive ? 'flex' : 'none';
+        if (!isActive) {
+          state.explodeFactor = 0.0;
+          if (explodeSlider) explodeSlider.value = 0;
+          this.modeler.update3D(state);
+        }
+      });
+    }
+    
+    if (explodeSlider) {
+      explodeSlider.addEventListener('input', (e) => {
+        const factor = parseFloat(e.target.value);
+        state.explodeFactor = factor;
+      });
+    }
+
+    // 4. Measure Tool
+    const btnMeasure = document.getElementById('btn-cad-measure');
+    const measurePanel = document.getElementById('cad-measure-panel');
+    const measureInfo = document.getElementById('cad-measure-info');
+    const btnCloseMeasure = document.getElementById('btn-close-measure');
+    
+    if (btnMeasure && measurePanel) {
+      btnMeasure.addEventListener('click', () => {
+        const isActive = btnMeasure.classList.toggle('active');
+        measurePanel.style.display = isActive ? 'block' : 'none';
+        if (isActive) {
+          this.updateMeasureToolInfo();
+        }
+      });
+    }
+    
+    if (btnCloseMeasure && measurePanel && btnMeasure) {
+      btnCloseMeasure.addEventListener('click', () => {
+        measurePanel.style.display = 'none';
+        btnMeasure.classList.remove('active');
+      });
+    }
+
+    // 5. Reset Camera
+    const btnReset = document.getElementById('btn-cad-reset');
+    if (btnReset) {
+      btnReset.addEventListener('click', () => {
+        this.modeler.resetCamera();
+        presetBtns.forEach(b => b.classList.remove('active'));
+        const isoBtn = document.querySelector('.view-preset-btn[data-view="iso"]');
+        if (isoBtn) isoBtn.classList.add('active');
+      });
+    }
+
+    // Initialize State visible components if not set
+    if (!state.visibleComponents) {
+      state.visibleComponents = {
+        frame: true,
+        steel: true,
+        glass: true,
+        divider: true,
+        sash: true,
+        hardware: true
+      };
+    }
+
+    // 6. Assembly Tree Checkboxes
+    const assemblyList = document.getElementById('cad-assembly-list');
+    if (assemblyList) {
+      assemblyList.addEventListener('change', (e) => {
+        const target = e.target;
+        if (target && target.tagName === 'INPUT' && target.type === 'checkbox') {
+          const compType = target.getAttribute('data-component');
+          state.visibleComponents[compType] = target.checked;
+          
+          this.modeler.modelGroup.traverse(child => {
+            if (child.isMesh && child.userData && child.userData.type === compType) {
+              child.visible = target.checked;
+            }
+          });
+        }
+      });
+    }
+  }
+
+  updateCADAssemblyTree() {
+    const assemblyList = document.getElementById('cad-assembly-list');
+    if (!assemblyList) return;
+
+    if (!state.visibleComponents) {
+      state.visibleComponents = {
+        frame: true,
+        steel: true,
+        glass: true,
+        divider: true,
+        sash: true,
+        hardware: true
+      };
+    }
+
+    const components = [
+      { id: 'frame', name: 'Outer Frame Profiles', icon: 'square' },
+      { id: 'steel', name: 'Steel Reinforcement', icon: 'shield' },
+      { id: 'glass', name: 'Glazing Panels (Double/Triple)', icon: 'layers' },
+      { id: 'divider', name: 'Mullions / Transoms', icon: 'grid' },
+      { id: 'sash', name: 'Operating Sashes / Leaves', icon: 'door-closed' },
+      { id: 'hardware', name: 'Locking Handles & Levers', icon: 'key' }
+    ];
+    
+    let html = '';
+    components.forEach(comp => {
+      let isPresent = true;
+      if (comp.id === 'glass' && state.glassType === 'glass-none') isPresent = false;
+      if (comp.id === 'divider' && state.cols <= 1 && state.rows <= 1 && state.template !== 'arch-window') isPresent = false;
+      if (comp.id === 'steel' && state.viewMode === 'elevation') isPresent = false;
+      if (comp.id === 'sash' && !state.template.includes('door')) isPresent = false;
+
+      const checked = state.visibleComponents[comp.id] !== false;
+      const opacity = isPresent ? 1.0 : 0.4;
+      const disabled = isPresent ? '' : 'disabled';
+      const badgeText = isPresent ? 'ACTIVE' : 'N/A';
+
+      html += `
+        <li class="cad-assembly-item" style="opacity: ${opacity}; display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,0.05);">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <input type="checkbox" data-component="${comp.id}" ${checked ? 'checked' : ''} ${disabled} style="cursor: pointer; width: 14px; height: 14px; accent-color: var(--color-accent);">
+            <span style="font-size: 0.76rem; color: var(--text-main); font-weight: 500;">${comp.name}</span>
+          </div>
+          <span style="font-size: 0.62rem; padding: 2px 6px; border-radius: 4px; font-weight: 600; text-transform: uppercase; background: ${isPresent ? 'rgba(16,185,129,0.1)' : 'rgba(255,255,255,0.05)'}; color: ${isPresent ? '#10b981' : 'var(--text-muted)'};">${badgeText}</span>
+        </li>
+      `;
+    });
+
+    assemblyList.innerHTML = html;
+  }
+
+  updateMeasureToolInfo() {
+    const measureInfo = document.getElementById('cad-measure-info');
+    if (!measureInfo) return;
+
+    let html = `
+      <div style="font-family: var(--font-mono); font-size: 0.72rem; display: flex; flex-direction: column; gap: 6px; color: var(--text-main);">
+        <div style="display: flex; justify-content: space-between;">
+          <span style="color: var(--text-muted);">Bounding Box:</span>
+          <span>${state.width} x ${state.height} x ${state.depth} mm</span>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+          <span style="color: var(--text-muted);">Frame Width:</span>
+          <span>${state.frameWidth} mm</span>
+        </div>
+    `;
+
+    if (state.template === 'arch-window') {
+      html += `
+        <div style="display: flex; justify-content: space-between;">
+          <span style="color: var(--text-muted);">Arch Height:</span>
+          <span>${state.archHeight} mm</span>
+        </div>
+      `;
+    } else if (state.template === 'slope-window') {
+      html += `
+        <div style="display: flex; justify-content: space-between;">
+          <span style="color: var(--text-muted);">Left Height:</span>
+          <span>${state.leftHeight} mm</span>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+          <span style="color: var(--text-muted);">Right Height:</span>
+          <span>${state.rightHeight} mm</span>
+        </div>
+      `;
+    }
+
+    if (state.cols > 1 || state.rows > 1) {
+      html += `
+        <div style="display: flex; justify-content: space-between;">
+          <span style="color: var(--text-muted);">Mullion Grid:</span>
+          <span>${state.cols} Columns x ${state.rows} Rows</span>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+          <span style="color: var(--text-muted);">Mullion Width:</span>
+          <span>${state.mullionWidth} mm</span>
+        </div>
+      `;
+    }
+
+    html += `
+        <hr style="border: none; border-top: 1px dashed rgba(255,255,255,0.1); margin: 6px 0;">
+        <div style="font-size: 0.68rem; color: var(--color-success); font-weight: 600; display: flex; align-items: center; gap: 4px;">
+          <span>Click any 3D node to query local coordinates.</span>
+        </div>
+      </div>
+    `;
+
+    measureInfo.innerHTML = html;
+  }
+
   showBOM() {
     const bom = this.getBOM();
     
@@ -862,6 +1088,8 @@ class App {
     this.editor.update2D(state);
     this.modeler.update3D(state);
     this.updateDieMetrics();
+    this.updateCADAssemblyTree();
+    this.updateMeasureToolInfo();
   }
 
   updateDieMetrics() {
