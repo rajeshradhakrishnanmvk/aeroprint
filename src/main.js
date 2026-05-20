@@ -557,26 +557,70 @@ class App {
 
     // 4. Measure Tool
     const btnMeasure = document.getElementById('btn-cad-measure');
-    const measurePanel = document.getElementById('cad-measure-panel');
     const measureInfo = document.getElementById('cad-measure-info');
-    const btnCloseMeasure = document.getElementById('btn-close-measure');
     
-    if (btnMeasure && measurePanel) {
+    if (btnMeasure && measureInfo) {
       btnMeasure.addEventListener('click', () => {
         const isActive = btnMeasure.classList.toggle('active');
-        measurePanel.style.display = isActive ? 'block' : 'none';
+        measureInfo.style.display = isActive ? 'block' : 'none';
         if (isActive) {
           this.updateMeasureToolInfo();
         }
       });
     }
-    
-    if (btnCloseMeasure && measurePanel && btnMeasure) {
-      btnCloseMeasure.addEventListener('click', () => {
-        measurePanel.style.display = 'none';
-        btnMeasure.classList.remove('active');
-      });
-    }
+
+    // Set up raycasting picking callback
+    this.modeler.onComponentSelected = (obj, point) => {
+      const isMeasureActive = btnMeasure && btnMeasure.classList.contains('active');
+      if (!isMeasureActive) return;
+      
+      if (obj.geometry) {
+        obj.geometry.computeBoundingBox();
+        const bbox = obj.geometry.boundingBox;
+        const size = new THREE.Vector3();
+        bbox.getSize(size);
+        
+        this.updateMeasureToolInfo();
+        
+        const detailsEl = document.getElementById('cad-measure-details');
+        if (detailsEl) {
+          const typeLabels = {
+            frame: 'Outer Frame Profile',
+            steel: 'Internal Steel Core',
+            glass: 'Glazing Glass Panel',
+            divider: 'Mullion / Transom Divider',
+            sash: 'Operating Sash / Door Leaf',
+            hardware: 'Hardware Lever / Handle'
+          };
+          
+          detailsEl.innerHTML += `
+            <div style="font-family: var(--font-mono); font-size: 0.72rem; display: flex; flex-direction: column; gap: 6px; color: var(--text-main); margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08);">
+              <div style="font-weight: 700; color: var(--color-accent); font-size: 0.75rem;">Selected Part Info</div>
+              <div style="display: flex; justify-content: space-between;">
+                <span style="color: var(--text-muted);">Component:</span>
+                <span style="font-weight: 600; color: var(--color-success);">${typeLabels[obj.userData.type] || obj.userData.type}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span style="color: var(--text-muted);">Part Width:</span>
+                <span>${Math.round(size.x * 10) / 10} mm</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span style="color: var(--text-muted);">Part Height:</span>
+                <span>${Math.round(size.y * 10) / 10} mm</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span style="color: var(--text-muted);">Part Depth:</span>
+                <span>${Math.round(size.z * 10) / 10} mm</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span style="color: var(--text-muted);">Pick Point:</span>
+                <span>(${Math.round(point.x)}, ${Math.round(point.y)}, ${Math.round(point.z)})</span>
+              </div>
+            </div>
+          `;
+        }
+      }
+    };
 
     // 5. Reset Camera
     const btnReset = document.getElementById('btn-cad-reset');
@@ -672,8 +716,8 @@ class App {
   }
 
   updateMeasureToolInfo() {
-    const measureInfo = document.getElementById('cad-measure-info');
-    if (!measureInfo) return;
+    const detailsEl = document.getElementById('cad-measure-details');
+    if (!detailsEl) return;
 
     let html = `
       <div style="font-family: var(--font-mono); font-size: 0.72rem; display: flex; flex-direction: column; gap: 6px; color: var(--text-main);">
@@ -728,7 +772,7 @@ class App {
       </div>
     `;
 
-    measureInfo.innerHTML = html;
+    detailsEl.innerHTML = html;
   }
 
   showBOM() {

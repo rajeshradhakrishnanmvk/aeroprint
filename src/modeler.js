@@ -63,6 +63,12 @@ export class Modeler {
     this.modelGroup.name = 'mainModelGroup';
     this.scene.add(this.modelGroup);
     
+    // Picking Raycaster for Measure Tool
+    this.raycaster = new THREE.Raycaster();
+    this.mouse = new THREE.Vector2();
+    this.renderer.domElement.addEventListener('click', this.onCanvasClick.bind(this));
+    this.onComponentSelected = null;
+    
     // Floor Grid/Bed Helper (design studio floor)
     const gridHelper = new THREE.GridHelper(2000, 20, 0x1f2937, 0x111827);
     gridHelper.position.y = -10; // slightly below 0
@@ -216,6 +222,33 @@ export class Modeler {
     this.camera.position.set(0, 500, 1500);
     this.controls.target.set(0, 400, 0);
     this.controls.update();
+  }
+
+  onCanvasClick(event) {
+    if (!this.modelGroup) return;
+    
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    
+    this.raycaster.setFromCamera(this.mouse, this.camera);
+    const intersects = this.raycaster.intersectObjects(this.modelGroup.children, true);
+    
+    if (intersects.length > 0) {
+      let hit = intersects[0];
+      let obj = hit.object;
+      
+      while (obj && obj !== this.modelGroup) {
+        if (obj.isMesh && obj.userData && obj.userData.type) {
+          break;
+        }
+        obj = obj.parent;
+      }
+      
+      if (obj && obj.userData && obj.userData.type && this.onComponentSelected) {
+        this.onComponentSelected(obj, hit.point);
+      }
+    }
   }
 
   toggleWireframe() {
