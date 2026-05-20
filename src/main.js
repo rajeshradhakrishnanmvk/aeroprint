@@ -80,6 +80,9 @@ class App {
     this.setupSimulatorControls();
     this.setupPresetDefaults();
     
+    // Instantiate Guided Wizard
+    this.wizard = new GuidedWizard(this);
+    
     // Sync initial template to canvas archetype select
     const canvasSelect = document.getElementById('canvas-archetype-select');
     if (canvasSelect) canvasSelect.value = state.template;
@@ -818,3 +821,226 @@ class App {
 window.addEventListener('DOMContentLoaded', () => {
   window.AeroApp = new App();
 });
+
+// INTERACTIVE GUIDED DESIGNER WIZARD
+class GuidedWizard {
+  constructor(app) {
+    this.app = app;
+    this.currentStep = 0;
+    this.activeHighlightElement = null;
+
+    this.steps = [
+      {
+        title: "Choose Archetype",
+        desc: "Select a window or door style to start. A Standard Window is perfect for general buildings, while sliding and sloped options fit custom architecture.",
+        elementId: "canvas-archetype-select",
+        setup: () => {
+          // Set to Elevation view and 2D mode
+          const toggleBtn = document.getElementById('btn-toggle-view-mode');
+          if (state.viewMode !== 'elevation' && toggleBtn) {
+            state.viewMode = 'elevation';
+            const btnText = toggleBtn.querySelector('span');
+            const btnIcon = toggleBtn.querySelector('i');
+            if (btnText) btnText.textContent = 'Extrusion Die View';
+            if (btnIcon) btnIcon.setAttribute('data-lucide', 'layers');
+            lucide.createIcons();
+          }
+          const btn2d = document.getElementById('btn-canvas-2d');
+          if (btn2d) {
+            btn2d.click();
+          }
+        }
+      },
+      {
+        title: "Set Dimensions",
+        desc: "Adjust the width, height, and frame thickness. Drag the outer glowing circular handles directly on the canvas, or use the sliders in the design panel.",
+        elementId: "editor-svg",
+        setup: () => {
+          const toggleBtn = document.getElementById('btn-toggle-view-mode');
+          if (state.viewMode !== 'elevation' && toggleBtn) {
+            state.viewMode = 'elevation';
+            const btnText = toggleBtn.querySelector('span');
+            const btnIcon = toggleBtn.querySelector('i');
+            if (btnText) btnText.textContent = 'Extrusion Die View';
+            if (btnIcon) btnIcon.setAttribute('data-lucide', 'layers');
+            lucide.createIcons();
+          }
+          const btn2d = document.getElementById('btn-canvas-2d');
+          if (btn2d) {
+            btn2d.click();
+          }
+        }
+      },
+      {
+        title: "Configure Dividers",
+        desc: "Split your window or door into multiple panels (mullions). Use the 'Columns' and 'Rows' sliders in the design settings panel to adjust structure.",
+        elementId: "opt-cols",
+        setup: () => {
+          const toggleBtn = document.getElementById('btn-toggle-view-mode');
+          if (state.viewMode !== 'elevation' && toggleBtn) {
+            state.viewMode = 'elevation';
+            const btnText = toggleBtn.querySelector('span');
+            const btnIcon = toggleBtn.querySelector('i');
+            if (btnText) btnText.textContent = 'Extrusion Die View';
+            if (btnIcon) btnIcon.setAttribute('data-lucide', 'layers');
+            lucide.createIcons();
+          }
+          const btn2d = document.getElementById('btn-canvas-2d');
+          if (btn2d) {
+            btn2d.click();
+          }
+        }
+      },
+      {
+        title: "Select Materials",
+        desc: "Change the frame material (e.g. white PVC, timber, or dark steel) and glazing styles (clear glass, frosted, or tinted) from the sidebar.",
+        elementId: "opt-material",
+        setup: () => {
+          const toggleBtn = document.getElementById('btn-toggle-view-mode');
+          if (state.viewMode !== 'elevation' && toggleBtn) {
+            state.viewMode = 'elevation';
+            const btnText = toggleBtn.querySelector('span');
+            const btnIcon = toggleBtn.querySelector('i');
+            if (btnText) btnText.textContent = 'Extrusion Die View';
+            if (btnIcon) btnIcon.setAttribute('data-lucide', 'layers');
+            lucide.createIcons();
+          }
+          const btn2d = document.getElementById('btn-canvas-2d');
+          if (btn2d) {
+            btn2d.click();
+          }
+        }
+      },
+      {
+        title: "Verify Extrusion Die",
+        desc: "Switch to 'Extrusion Die View' to simulate the physical profile. Verify the bounding CCD limits (must stay green, under 180mm) before manufacturing.",
+        elementId: "btn-toggle-view-mode",
+        setup: () => {
+          const toggleBtn = document.getElementById('btn-toggle-view-mode');
+          if (state.viewMode !== 'die-simulation' && toggleBtn) {
+            state.viewMode = 'die-simulation';
+            const btnText = toggleBtn.querySelector('span');
+            const btnIcon = toggleBtn.querySelector('i');
+            if (btnText) btnText.textContent = 'Elevation View';
+            if (btnIcon) btnIcon.setAttribute('data-lucide', 'layout');
+            lucide.createIcons();
+          }
+          const btn2d = document.getElementById('btn-canvas-2d');
+          if (btn2d) {
+            btn2d.click();
+          }
+        }
+      },
+      {
+        title: "Inspect in 3D Mode",
+        desc: "Toggle to the '3D' canvas view to inspect the final solid geometry. Drag your mouse to rotate 360 degrees, or click 'Auto Rotate' to spin automatically.",
+        elementId: "btn-canvas-3d",
+        setup: () => {
+          const btn3d = document.getElementById('btn-canvas-3d');
+          if (btn3d) {
+            btn3d.click();
+          }
+        }
+      },
+      {
+        title: "Slice & 3D Print",
+        desc: "Ready to manufacture? Switch to the 'Printer Simulator' tab in the header. AeroPrint will automatically slice your design and start the simulation!",
+        elementId: "nav-simulator-btn",
+        setup: () => {}
+      }
+    ];
+
+    this.bindEvents();
+  }
+
+  bindEvents() {
+    const btnStart = document.getElementById('btn-start-wizard');
+    const btnClose = document.getElementById('btn-close-wizard');
+    const btnPrev = document.getElementById('btn-wizard-prev');
+    const btnNext = document.getElementById('btn-wizard-next');
+
+    if (btnStart) btnStart.addEventListener('click', () => this.start());
+    if (btnClose) btnClose.addEventListener('click', () => this.stop());
+    if (btnPrev) btnPrev.addEventListener('click', () => this.prev());
+    if (btnNext) btnNext.addEventListener('click', () => this.next());
+  }
+
+  start() {
+    this.currentStep = 0;
+    const card = document.getElementById('guided-wizard-card');
+    if (card) card.style.display = 'flex';
+    this.showStep();
+    this.app.logToConsole("Interactive Guide Tour started.");
+  }
+
+  stop() {
+    const card = document.getElementById('guided-wizard-card');
+    if (card) card.style.display = 'none';
+    this.clearHighlight();
+    this.app.logToConsole("Interactive Guide Tour closed.");
+  }
+
+  prev() {
+    if (this.currentStep > 0) {
+      this.currentStep--;
+      this.showStep();
+    }
+  }
+
+  next() {
+    if (this.currentStep < this.steps.length - 1) {
+      this.currentStep++;
+      this.showStep();
+    } else {
+      this.stop();
+    }
+  }
+
+  showStep() {
+    const step = this.steps[this.currentStep];
+    
+    // Execute step setup (changing views, etc.)
+    step.setup();
+
+    // Force application redrafts
+    this.app.updateAll();
+
+    // Update UI Content
+    document.getElementById('wizard-step-num').textContent = this.currentStep + 1;
+    document.getElementById('wizard-step-title').textContent = step.title;
+    document.getElementById('wizard-step-desc').textContent = step.desc;
+
+    // Update Dots
+    const dots = document.querySelectorAll('#guided-wizard-card .dot');
+    dots.forEach((dot, idx) => {
+      if (idx === this.currentStep) {
+        dot.classList.add('active');
+      } else {
+        dot.classList.remove('active');
+      }
+    });
+
+    // Update Button Labels
+    const btnPrev = document.getElementById('btn-wizard-prev');
+    const btnNext = document.getElementById('btn-wizard-next');
+    if (btnPrev) btnPrev.disabled = (this.currentStep === 0);
+    if (btnNext) btnNext.textContent = (this.currentStep === this.steps.length - 1) ? "Finish" : "Next";
+
+    // Highlight active element
+    this.clearHighlight();
+    const element = document.getElementById(step.elementId);
+    if (element) {
+      element.classList.add('wizard-highlight');
+      this.activeHighlightElement = element;
+      // Scroll into view if needed
+      element.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+
+  clearHighlight() {
+    if (this.activeHighlightElement) {
+      this.activeHighlightElement.classList.remove('wizard-highlight');
+      this.activeHighlightElement = null;
+    }
+  }
+}

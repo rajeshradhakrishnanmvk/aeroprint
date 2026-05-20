@@ -238,6 +238,12 @@
                   <span>Auto Rotate</span>
                 </button>
 
+                <!-- Interactive Tour Button -->
+                <button id="btn-start-wizard" class="header-select btn-toggle-view" style="border: 1px solid rgba(59, 130, 246, 0.4); background: rgba(59, 130, 246, 0.1);" title="Start Step-by-Step Guided Tour">
+                  <i data-lucide="help-circle" style="width: 13px; height: 13px; vertical-align: middle; margin-right: 4px; color: #60a5fa;"></i>
+                  <span style="color: #93c5fd;">Guide Me</span>
+                </button>
+
                 <select id="canvas-archetype-select" class="header-select">
                   <option value="std-window">Window</option>
                   <option value="arch-window">Arched Window</option>
@@ -308,6 +314,36 @@
                 <div class="loading-overlay" id="canvas-3d-loading" style="display: none;">
                   <div class="spinner"></div>
                   <p>Generating 3D Extrusion Solid...</p>
+                </div>
+              </div>
+
+              <!-- Floating Guided Tour Wizard Overlay -->
+              <div class="guided-wizard-card" id="guided-wizard-card" style="display: none;">
+                <div class="wizard-header">
+                  <div class="wizard-title-area">
+                    <i data-lucide="help-circle" class="wizard-icon" style="width: 16px; height: 16px; color: var(--color-accent); margin-right: 6px;"></i>
+                    <h3 style="margin: 0; font-size: 0.9rem; font-weight: 600; color: white;">Interactive Guide</h3>
+                  </div>
+                  <button class="wizard-close-btn" id="btn-close-wizard" title="Close Guide">&times;</button>
+                </div>
+                <div class="wizard-body">
+                  <div class="step-indicator">Step <span id="wizard-step-num">1</span> of 7</div>
+                  <h4 id="wizard-step-title" style="margin: 4px 0 6px; font-size: 0.95rem; font-weight: 600; color: var(--color-accent);">Choose Archetype</h4>
+                  <p id="wizard-step-desc" style="margin: 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.45; min-height: 48px;">Select a window or door style to start. Standard window is perfect for residential houses.</p>
+                </div>
+                <div class="wizard-footer">
+                  <button class="btn btn-secondary btn-sm" id="btn-wizard-prev" style="padding: 4px 10px; font-size: 0.75rem;">Back</button>
+                  <div class="wizard-dots" style="display: flex; gap: 5px; align-items: center;">
+                    <!-- Step Indicator Dots -->
+                    <span class="dot active"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                  </div>
+                  <button class="btn btn-primary btn-sm" id="btn-wizard-next" style="padding: 4px 10px; font-size: 0.75rem;">Next</button>
                 </div>
               </div>
             </div>

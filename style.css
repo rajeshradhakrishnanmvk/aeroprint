@@ -1521,3 +1521,121 @@ input:checked + .slider-round:before {
   stroke-width: 1.5;
 }
 
+/* Guided Wizard Card Styling */
+.guided-wizard-card {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  width: 320px;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 10px 10px -5px rgba(0, 0, 0, 0.4);
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: white;
+  animation: slide-up-wizard 0.3s ease-out;
+}
+
+@keyframes slide-up-wizard {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.wizard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 8px;
+}
+
+.wizard-close-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  transition: color 0.15s;
+}
+
+.wizard-close-btn:hover {
+  color: white;
+}
+
+.wizard-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.step-indicator {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.wizard-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.wizard-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.wizard-dots .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  transition: all 0.2s ease;
+}
+
+.wizard-dots .dot.active {
+  background: var(--color-accent);
+  width: 12px;
+  border-radius: 3px;
+}
+
+/* Pulsating Focus Highlight for Guided Tour */
+.wizard-highlight {
+  position: relative !important;
+  box-shadow: 0 0 0 3px var(--color-accent), 0 10px 15px -3px rgba(0, 0, 0, 0.3) !important;
+  animation: pulse-wizard-glow 1.5s infinite !important;
+  z-index: 1050 !important;
+}
+
+@keyframes pulse-wizard-glow {
+  0% {
+    box-shadow: 0 0 0 0px rgba(59, 130, 246, 0.7), 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(59, 130, 246, 0), 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+  }
+  100% {
+    box-shadow: 0 0 0 0px rgba(59, 130, 246, 0), 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+  }
+}
+
+
